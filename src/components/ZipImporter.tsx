@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { DragEvent } from "react";
 import type { Language } from "../types";
 import { t } from "../lib/i18n";
+import { IconImage } from "./Icons";
 
 type ZipImporterProps = {
   language: Language;
@@ -55,7 +56,7 @@ export function ZipImporter({ language, onFileSelected, disabled }: ZipImporterP
       }}
     >
       <div className="drop-zone__icon" aria-hidden="true">
-        📷
+        <IconImage width={34} height={34} />
       </div>
       <p className="drop-zone__title">{t(language, "dropZoneTitle")}</p>
       <p className="drop-zone__subtitle">{t(language, "dropZoneSubtitle")}</p>

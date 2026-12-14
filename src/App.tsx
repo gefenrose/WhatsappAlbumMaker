@@ -1,12 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlbumFilter, AlbumItem, Language, MediaFile, VisibleFields } from "./types";
 import { deriveAlbumNameFromZipFilename, extractWhatsAppZip, revokeMediaUrls, ZipImportError } from "./lib/zipUtils";
 import { extractGroupName, parseWhatsAppChat } from "./lib/parseWhatsAppChat";
 import { buildAlbumItems } from "./lib/buildAlbumItems";
 import { t, isRtl, type TranslationKey } from "./lib/i18n";
 import { ZipImporter } from "./components/ZipImporter";
-import { Toolbar } from "./components/Toolbar";
-import { AlbumPreview, filterAlbumItems } from "./components/AlbumPreview";
+import { AlbumPreview } from "./components/AlbumPreview";
+import { Sidebar } from "./components/Sidebar";
+import { ExportActions } from "./components/ExportActions";
+import { IconClose, IconDownload, IconLock, IconTrash, IconTune } from "./components/Icons";
+import {
+  filterAlbumItems,
+  isOriginalOrder,
+  moveItem,
+  moveItemStep,
+  restoreOriginalOrder,
+  type DropPosition,
+} from "./lib/albumItems";
 import "./styles.css";
 
 type Status = "idle" | "loading" | "ready" | "error";
@@ -18,6 +28,12 @@ type UndoState = {
 
 const UNDO_TIMEOUT_MS = 8000;
 const DEFAULT_VISIBLE_FIELDS: VisibleFields = { date: true, time: true, sender: true, caption: true };
+
+const FILTERS: { value: AlbumFilter; labelKey: TranslationKey }[] = [
+  { value: "all", labelKey: "filterAll" },
+  { value: "with-caption", labelKey: "filterWithCaption" },
+  { value: "missing-caption", labelKey: "filterMissingCaption" },
+];
 
 const EXPORT_STEP_KEYS: TranslationKey[] = [
   "exportStep1",
@@ -43,6 +59,9 @@ function App() {
   const [undoState, setUndoState] = useState<UndoState | null>(null);
   const [includeVideos, setIncludeVideos] = useState(false);
   const [visibleFields, setVisibleFields] = useState<VisibleFields>(DEFAULT_VISIBLE_FIELDS);
+  const [originalOrder, setOriginalOrder] = useState<string[]>([]);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   const mediaFilesRef = useRef<MediaFile[]>([]);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,6 +99,8 @@ function App() {
     [albumItems, filter, senderFilter, includeVideos]
   );
 
+  const orderChanged = useMemo(() => !isOriginalOrder(albumItems, originalOrder), [albumItems, originalOrder]);
+
   const hasVideos = useMemo(() => albumItems.some((item) => item.media.type === "video"), [albumItems]);
 
   async function handleFileSelected(file: File) {
@@ -112,6 +133,7 @@ function App() {
       mediaFilesRef.current = mediaFiles;
 
       setAlbumItems(items);
+      setOriginalOrder(items.map((item) => item.id));
       setAlbumName(extractGroupName(messages) ?? deriveAlbumNameFromZipFilename(file.name) ?? t(language, "appTitle"));
       setFilter("all");
       setSenderFilter([]);
@@ -135,6 +157,9 @@ function App() {
     revokeMediaUrls(mediaFilesRef.current);
     mediaFilesRef.current = [];
     setAlbumItems([]);
+    setOriginalOrder([]);
+    setOptionsOpen(false);
+    setExportMenuOpen(false);
     setAlbumName("");
     setStatus("idle");
     setErrorMessage(null);
@@ -150,6 +175,20 @@ function App() {
   function handleCaptionChange(id: string, caption: string) {
     setAlbumItems((prev) => prev.map((item) => (item.id === id ? { ...item, caption } : item)));
   }
+
+  function handleMove(id: string, targetId: string, position: DropPosition) {
+    setAlbumItems((prev) => moveItem(prev, id, targetId, position));
+  }
+
+  function handleMoveStep(id: string, direction: -1 | 1) {
+    setAlbumItems((prev) => moveItemStep(prev, filterAlbumItems(prev, filter, senderFilter, includeVideos), id, direction));
+  }
+
+  function handleResetOrder() {
+    setAlbumItems((prev) => restoreOriginalOrder(prev, originalOrder));
+  }
+
+  const closeOptions = useCallback(() => setOptionsOpen(false), []);
 
   function handleToggleSelect(id: string) {
     setSelectedIds((prev) => {
@@ -197,6 +236,7 @@ function App() {
   }
 
   async function handleExportDigitalAlbum() {
+    setExportMenuOpen(false);
     setExporting(true);
     setExportError(null);
     try {
@@ -221,6 +261,7 @@ function App() {
   }
 
   async function handleExportWord() {
+    setExportMenuOpen(false);
     setExporting(true);
     setExportError(null);
     try {
@@ -240,6 +281,7 @@ function App() {
   }
 
   async function handleExportPowerPoint() {
+    setExportMenuOpen(false);
     setExporting(true);
     setExportError(null);
     try {
@@ -260,34 +302,87 @@ function App() {
   }
 
   const showImporter = status === "idle" || status === "loading" || status === "error";
+  const ready = status === "ready";
+  const selecting = ready && selectedIds.size > 0;
 
   return (
     <div className="app">
-      <header className="app__header no-print">
-        <h1 className="app__title">{t(language, "appTitle")}</h1>
-        <p className="app__tagline">{t(language, "tagline")}</p>
-        <p className="privacy-notice">{t(language, "privacyNotice")}</p>
-        <button
-          type="button"
-          className="button button--ghost language-toggle"
-          onClick={() => setLanguage(language === "he" ? "en" : "he")}
-          aria-label={t(language, "languageLabel")}
-        >
-          {language === "he" ? "English" : "עברית"}
-        </button>
+      <header className={`appbar no-print${selecting ? " appbar--selecting" : ""}`}>
+        {selecting ? (
+          <>
+            <button
+              type="button"
+              className="icon-button icon-button--on-bar"
+              onClick={() => setSelectedIds(new Set())}
+              aria-label={t(language, "clearSelection")}
+            >
+              <IconClose />
+            </button>
+            <p className="appbar__title">
+              {selectedIds.size} {t(language, "selectedCount")}
+            </p>
+            <button
+              type="button"
+              className="icon-button icon-button--on-bar"
+              onClick={handleDeleteSelected}
+              aria-label={t(language, "deleteSelected")}
+              title={t(language, "deleteSelected")}
+            >
+              <IconTrash />
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="appbar__titles">
+              <h1 className="appbar__title">{ready ? albumName : t(language, "appTitle")}</h1>
+              <p className="appbar__subtitle">
+                {ready
+                  ? `${t(language, "itemsShown")} ${visibleItems.length} ${t(language, "of")} ${albumItems.length} ${t(language, "photoCount")}`
+                  : t(language, "tagline")}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="appbar__lang"
+              onClick={() => setLanguage(language === "he" ? "en" : "he")}
+              aria-label={t(language, "languageLabel")}
+            >
+              {language === "he" ? "EN" : "עב"}
+            </button>
+            {ready && (
+              <button
+                type="button"
+                className="icon-button icon-button--on-bar only-mobile"
+                onClick={() => setOptionsOpen(true)}
+                aria-label={t(language, "albumOptions")}
+                aria-expanded={optionsOpen}
+                aria-controls="album-options"
+              >
+                <IconTune />
+              </button>
+            )}
+          </>
+        )}
       </header>
 
       {showImporter && (
-        <main className="app__main">
-          <ZipImporter language={language} onFileSelected={handleFileSelected} disabled={status === "loading"} />
-          {status === "loading" && (
-            <p className="status-text" role="status">
-              {t(language, "processing")} {progress > 0 ? `${progress}%` : ""}
-            </p>
-          )}
-          {status === "error" && errorMessage && <p className="status-text status-text--error">{errorMessage}</p>}
+        <main className="landing">
+          <div className="landing__card">
+            <ZipImporter language={language} onFileSelected={handleFileSelected} disabled={status === "loading"} />
+            {status === "loading" && (
+              <div className="progress" role="status">
+                <p className="status-text">
+                  {t(language, "processing")} {progress > 0 ? `${progress}%` : ""}
+                </p>
+                <div className="progress__track">
+                  <div className="progress__bar" style={{ width: `${progress}%` }} />
+                </div>
+              </div>
+            )}
+            {status === "error" && errorMessage && <p className="error-text error-text--center">{errorMessage}</p>}
+          </div>
 
-          <section className="export-instructions">
+          <section className="landing__card export-instructions">
             <h2 className="export-instructions__title">{t(language, "howToExportTitle")}</h2>
             <ol className="export-instructions__list">
               {EXPORT_STEP_KEYS.map((key) => (
@@ -296,57 +391,106 @@ function App() {
             </ol>
             <p className="export-instructions__note">{t(language, "exportScopeNote")}</p>
           </section>
+
+          <p className="privacy-notice">
+            <IconLock width={16} height={16} />
+            {t(language, "privacyNotice")}
+          </p>
         </main>
       )}
 
-      {status === "ready" && (
-        <>
-          <Toolbar
+      {ready && (
+        <div className="workspace">
+          <Sidebar
             language={language}
-            filter={filter}
-            onFilterChange={setFilter}
+            open={optionsOpen}
+            onClose={closeOptions}
             senders={senders}
             senderFilter={senderFilter}
             onToggleSender={handleToggleSender}
             onClearSenderFilter={() => setSenderFilter([])}
-            visibleCount={visibleItems.length}
-            totalCount={albumItems.length}
-            onExportDigitalAlbum={handleExportDigitalAlbum}
-            onExportWord={handleExportWord}
-            onExportPowerPoint={handleExportPowerPoint}
-            exporting={exporting}
-            exportError={exportError}
-            onNewImport={handleNewImport}
-            selectedCount={selectedIds.size}
-            onDeleteSelected={handleDeleteSelected}
             hasVideos={hasVideos}
             includeVideos={includeVideos}
             onIncludeVideosChange={setIncludeVideos}
             visibleFields={visibleFields}
             onToggleField={handleToggleField}
+            orderChanged={orderChanged}
+            onResetOrder={handleResetOrder}
+            onNewImport={handleNewImport}
+            exporting={exporting}
+            exportError={exportError}
+            onExportDigitalAlbum={handleExportDigitalAlbum}
+            onExportWord={handleExportWord}
+            onExportPowerPoint={handleExportPowerPoint}
           />
-          <main className="app__main">
-            <AlbumPreview
-              items={albumItems}
-              filter={filter}
-              senderFilter={senderFilter}
-              includeVideos={includeVideos}
-              visibleFields={visibleFields}
-              language={language}
-              selectedIds={selectedIds}
-              onCaptionChange={handleCaptionChange}
-              onToggleSelect={handleToggleSelect}
-            />
+
+          <main className="chat">
+            <div className="chip-bar no-print" role="group">
+              {FILTERS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`chip${filter === option.value ? " chip--active" : ""}`}
+                  aria-pressed={filter === option.value}
+                  onClick={() => setFilter(option.value)}
+                >
+                  {t(language, option.labelKey)}
+                </button>
+              ))}
+            </div>
+
+            <div className="chat__content">
+              <AlbumPreview
+                items={visibleItems}
+                visibleFields={visibleFields}
+                language={language}
+                selectedIds={selectedIds}
+                onCaptionChange={handleCaptionChange}
+                onToggleSelect={handleToggleSelect}
+                onMove={handleMove}
+                onMoveStep={handleMoveStep}
+              />
+            </div>
           </main>
-        </>
+
+          <div className="fab-wrap no-print only-mobile">
+            {exportMenuOpen && (
+              <>
+                <div className="fab-menu__backdrop" onClick={() => setExportMenuOpen(false)} aria-hidden="true" />
+                <div className="fab-menu" id="export-menu">
+                  <p className="fab-menu__title">{t(language, "exportMenu")}</p>
+                  <ExportActions
+                    language={language}
+                    exporting={exporting}
+                    onExportDigitalAlbum={handleExportDigitalAlbum}
+                    onExportWord={handleExportWord}
+                    onExportPowerPoint={handleExportPowerPoint}
+                  />
+                </div>
+              </>
+            )}
+            {exportError && !exportMenuOpen && <p className="fab-error error-text">{exportError}</p>}
+            <button
+              type="button"
+              className="fab"
+              onClick={() => setExportMenuOpen((open) => !open)}
+              aria-label={t(language, "exportMenu")}
+              aria-expanded={exportMenuOpen}
+              aria-controls="export-menu"
+              disabled={exporting}
+            >
+              {exportMenuOpen ? <IconClose /> : <IconDownload />}
+            </button>
+          </div>
+        </div>
       )}
 
       {undoState && (
-        <div className="undo-toast no-print" role="status">
+        <div className="snackbar no-print" role="status">
           <span>
             {t(language, "deletedMessagePrefix")} {undoState.count} {t(language, "photoCount")}
           </span>
-          <button type="button" className="button button--ghost undo-toast__button" onClick={handleUndo}>
+          <button type="button" className="snackbar__action" onClick={handleUndo}>
             {t(language, "undo")}
           </button>
         </div>

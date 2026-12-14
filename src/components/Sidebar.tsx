@@ -1,0 +1,174 @@
+import { useEffect } from "react";
+import type { Language, VisibleFields } from "../types";
+import { t } from "../lib/i18n";
+import { senderColor, senderInitial } from "../lib/senderColor";
+import { ExportActions } from "./ExportActions";
+import { IconCheck, IconClose, IconPlus, IconRestore } from "./Icons";
+
+type SidebarProps = {
+  language: Language;
+  open: boolean;
+  onClose: () => void;
+  senders: string[];
+  senderFilter: string[];
+  onToggleSender: (sender: string) => void;
+  onClearSenderFilter: () => void;
+  hasVideos: boolean;
+  includeVideos: boolean;
+  onIncludeVideosChange: (value: boolean) => void;
+  visibleFields: VisibleFields;
+  onToggleField: (field: keyof VisibleFields) => void;
+  orderChanged: boolean;
+  onResetOrder: () => void;
+  onNewImport: () => void;
+  exporting: boolean;
+  exportError: string | null;
+  onExportDigitalAlbum: () => void;
+  onExportWord: () => void;
+  onExportPowerPoint: () => void;
+};
+
+const FIELD_TOGGLES: { field: keyof VisibleFields; labelKey: "showDate" | "showTime" | "showSender" | "showCaption" }[] = [
+  { field: "date", labelKey: "showDate" },
+  { field: "time", labelKey: "showTime" },
+  { field: "sender", labelKey: "showSender" },
+  { field: "caption", labelKey: "showCaption" },
+];
+
+export function Sidebar(props: SidebarProps) {
+  const { language, open, onClose } = props;
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, onClose]);
+
+  return (
+    <>
+      <div className={`sheet-backdrop no-print${open ? " is-open" : ""}`} onClick={onClose} aria-hidden="true" />
+      <aside
+        id="album-options"
+        className={`sidebar no-print${open ? " is-open" : ""}`}
+        aria-label={t(language, "albumOptions")}
+      >
+        <div className="sidebar__sheet-header">
+          <span className="sheet-grabber" aria-hidden="true" />
+          <h2 className="sidebar__sheet-title">{t(language, "albumOptions")}</h2>
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t(language, "closeOptions")}>
+            <IconClose />
+          </button>
+        </div>
+
+        <section className="sidebar__section sidebar__section--export">
+          <h3 className="sidebar__heading">{t(language, "exportTitle")}</h3>
+          <ExportActions
+            language={language}
+            exporting={props.exporting}
+            onExportDigitalAlbum={props.onExportDigitalAlbum}
+            onExportWord={props.onExportWord}
+            onExportPowerPoint={props.onExportPowerPoint}
+          />
+          {props.exportError && <p className="error-text">{props.exportError}</p>}
+        </section>
+
+        <section className="sidebar__section">
+          <h3 className="sidebar__heading">{t(language, "displayTitle")}</h3>
+          <ul className="settings-list">
+            {FIELD_TOGGLES.map(({ field, labelKey }) => (
+              <li key={field}>
+                <label className="settings-row">
+                  <span>{t(language, labelKey)}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="switch"
+                    checked={props.visibleFields[field]}
+                    onChange={() => props.onToggleField(field)}
+                  />
+                </label>
+              </li>
+            ))}
+            {props.hasVideos && (
+              <li>
+                <label className="settings-row">
+                  <span>{t(language, "includeVideos")}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="switch"
+                    checked={props.includeVideos}
+                    onChange={(event) => props.onIncludeVideosChange(event.target.checked)}
+                  />
+                </label>
+              </li>
+            )}
+          </ul>
+        </section>
+
+        {props.senders.length > 1 && (
+          <section className="sidebar__section">
+            <h3 className="sidebar__heading">{t(language, "sendersTitle")}</h3>
+            <ul className="sender-list">
+              <li>
+                <button
+                  type="button"
+                  className="sender-row"
+                  aria-pressed={props.senderFilter.length === 0}
+                  onClick={props.onClearSenderFilter}
+                >
+                  <span className="avatar avatar--all" aria-hidden="true">
+                    {props.senders.length}
+                  </span>
+                  <span className="sender-row__name">{t(language, "allSenders")}</span>
+                  {props.senderFilter.length === 0 && <IconCheck className="sender-row__check" />}
+                </button>
+              </li>
+              {props.senders.map((sender) => {
+                const active = props.senderFilter.includes(sender);
+                return (
+                  <li key={sender}>
+                    <button
+                      type="button"
+                      className="sender-row"
+                      aria-pressed={active}
+                      onClick={() => props.onToggleSender(sender)}
+                    >
+                      <span className="avatar" style={{ background: senderColor(sender) }} aria-hidden="true">
+                        {senderInitial(sender)}
+                      </span>
+                      <span className="sender-row__name">{sender}</span>
+                      {active && <IconCheck className="sender-row__check" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        <section className="sidebar__section">
+          <p className="sidebar__hint">{t(language, "reorderHint")}</p>
+          <div className="sidebar__buttons">
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={props.onResetOrder}
+              disabled={!props.orderChanged}
+            >
+              <IconRestore />
+              {t(language, "resetOrder")}
+            </button>
+            <button type="button" className="button button--ghost" onClick={props.onNewImport}>
+              <IconPlus />
+              {t(language, "newImport")}
+            </button>
+          </div>
+        </section>
+      </aside>
+    </>
+  );
+}

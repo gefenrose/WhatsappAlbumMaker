@@ -24,6 +24,15 @@ runs entirely in your browser. Nothing is uploaded anywhere.
 - Automatic matching of photos to captions, using the message's own text first
   and falling back to nearby messages from the same sender.
 - Editable album preview — click any caption to correct it.
+- Reorder the album: drag a photo by its handle (mouse or touch, with
+  auto-scroll near the screen edges) or use the arrow buttons on each card.
+  The export follows the new order, and "Restore chat order" brings back the
+  original sequence.
+- WhatsApp-style interface — app bar, chat canvas with message bubbles and
+  per-sender name colors, date separators, settings-style switches — with
+  light and dark themes that follow the system setting. On a computer the
+  options sit in a side panel; on a phone they open as a bottom sheet and the
+  exports sit behind a floating button.
 - Click or tap any photo to open it full-screen in a lightbox, with
   previous/next navigation and keyboard support (arrow keys, Escape).
 - Optional "Include videos" toggle to bring videos from the chat into the
