@@ -3,12 +3,14 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { AlbumItem, Language, VisibleFields } from "../types";
 import type { DropPosition } from "../lib/albumItems";
 import { t } from "../lib/i18n";
+import type { DateFormatter } from "../lib/dateFormat";
 import { AlbumCard } from "./AlbumCard";
 import { Lightbox } from "./Lightbox";
 
 type AlbumPreviewProps = {
   items: AlbumItem[];
   visibleFields: VisibleFields;
+  formatDate: DateFormatter;
   language: Language;
   selectedIds: Set<string>;
   onCaptionChange: (id: string, caption: string) => void;
@@ -29,6 +31,7 @@ const AUTO_SCROLL_MAX_SPEED = 18;
 export function AlbumPreview({
   items,
   visibleFields,
+  formatDate,
   language,
   selectedIds,
   onCaptionChange,
@@ -173,7 +176,7 @@ export function AlbumPreview({
             <Fragment key={item.id}>
               {showDatePill && (
                 <div className="date-pill-row">
-                  <span className="date-pill">{item.dateRaw}</span>
+                  <span className="date-pill">{formatDate(item.dateRaw)}</span>
                 </div>
               )}
               <AlbumCard
@@ -209,6 +212,7 @@ export function AlbumPreview({
       {lightboxItem && (
         <Lightbox
           item={lightboxItem}
+          formatDate={formatDate}
           language={language}
           hasPrev={lightboxIndex > 0}
           hasNext={lightboxIndex < photoItems.length - 1}

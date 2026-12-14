@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import appIcon from "../../public/favicon.svg?raw";
 import type { AlbumItem, AlbumManifest, Language, VisibleFields } from "../types";
+import type { DateFormatId, DateFormatter } from "./dateFormat";
 import { sanitizeDownloadFilename, sanitizeMediaFilename, uniqueFilename } from "./filenames";
 import { senderColor } from "./senderColor";
 import { downloadBlob, itemText } from "./exportShared";
@@ -423,6 +424,8 @@ export async function exportDigitalAlbum(
     labels: DigitalAlbumLabels;
     /** Address of this editor, linked from the album's "Edit" button. */
     editorUrl: string;
+    formatDate: DateFormatter;
+    dateFormat: DateFormatId;
   }
 ): Promise<void> {
   const { visibleFields, labels } = options;
@@ -432,6 +435,7 @@ export async function exportDigitalAlbum(
     title: options.title,
     language: options.language,
     visibleFields,
+    dateFormat: options.dateFormat,
     items: [],
   };
   const zip = new JSZip();
@@ -447,7 +451,7 @@ export async function exportDigitalAlbum(
     const filename = uniqueFilename(sanitizeMediaFilename(item.media.filename), usedFilenames);
     mediaFolder.file(filename, item.media.blob);
 
-    const text = itemText(item, visibleFields);
+    const text = itemText(item, visibleFields, options.formatDate);
     const entry: ViewerEntry = {
       type: item.media.type === "video" ? "video" : "image",
       src: `media/${encodeURIComponent(filename)}`,
@@ -470,7 +474,7 @@ export async function exportDigitalAlbum(
 
     // One date separator per day, like a chat; the bubbles then carry the time.
     if (visibleFields.date && item.dateRaw && item.dateRaw !== previousDate) {
-      bodyHtml += `\n      <div class="day"><span>${escapeHtml(item.dateRaw)}</span></div>`;
+      bodyHtml += `\n      <div class="day"><span>${escapeHtml(options.formatDate(item.dateRaw))}</span></div>`;
     }
     previousDate = item.dateRaw || previousDate;
     const cardEntry = { ...entry, dateTime: visibleFields.time ? item.timeRaw : "" };

@@ -1,3 +1,5 @@
+import type { DateFormatId } from "./lib/dateFormat";
+
 export type ChatMessage = {
   id: string;
   dateRaw: string;
@@ -56,4 +58,6 @@ export type AlbumManifest = {
     caption: string;
     confidence?: AlbumItem["confidence"];
   }[];
+  /** How dates are shown; absent in albums exported before it existed. */
+  dateFormat?: DateFormatId;
 };

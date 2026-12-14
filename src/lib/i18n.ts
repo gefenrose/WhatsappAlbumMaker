@@ -3,6 +3,8 @@ import type { Language } from "../types";
 export const translations = {
   en: {
     appTitle: "WhatsApp Album Maker",
+    dateFormatLabel: "Date format",
+    dateFormatOriginal: "As in the chat",
     addMedia: "Add photos",
     addMediaLong: "Add photos and videos",
     addedPrefix: "Added",
@@ -123,6 +125,8 @@ export const translations = {
   },
   he: {
     appTitle: "יוצר אלבום וואטסאפ",
+    dateFormatLabel: "פורמט תאריך",
+    dateFormatOriginal: "כמו בצ'אט",
     addMedia: "הוספת תמונות",
     addMediaLong: "הוספת תמונות וסרטונים",
     addedPrefix: "נוספו",

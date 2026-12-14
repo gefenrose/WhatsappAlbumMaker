@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import type { AlbumItem, Language } from "../types";
 import { t, isRtl } from "../lib/i18n";
+import type { DateFormatter } from "../lib/dateFormat";
 
 type LightboxProps = {
   item: AlbumItem;
+  formatDate: DateFormatter;
   language: Language;
   hasPrev: boolean;
   hasNext: boolean;
@@ -12,7 +14,7 @@ type LightboxProps = {
   onNext: () => void;
 };
 
-export function Lightbox({ item, language, hasPrev, hasNext, onClose, onPrev, onNext }: LightboxProps) {
+export function Lightbox({ item, formatDate, language, hasPrev, hasNext, onClose, onPrev, onNext }: LightboxProps) {
   const rtl = isRtl(language);
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export function Lightbox({ item, language, hasPrev, hasNext, onClose, onPrev, on
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, onNext, onPrev, hasNext, hasPrev, rtl]);
 
-  const dateTime = [item.dateRaw, item.timeRaw].filter(Boolean).join(" · ");
+  const dateTime = [formatDate(item.dateRaw), item.timeRaw].filter(Boolean).join(" · ");
   const hasCaptionPanel = Boolean(dateTime || item.sender || item.caption);
 
   return (

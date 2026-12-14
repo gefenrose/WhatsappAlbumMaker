@@ -46,6 +46,12 @@ runs entirely in your browser. Nothing is uploaded anywhere.
   previous/next navigation and keyboard support (arrow keys, Escape).
 - Optional "Include videos" toggle to bring videos from the chat into the
   album alongside photos, playable inline.
+- Choose how dates are shown — as in the chat, `dd/MM/yyyy`, `dd/MM/yy`,
+  `d.M.yyyy`, `yyyy-MM-dd`, `MM/dd/yyyy`, `d MMMM yyyy`, or with the weekday
+  (`dddd, dd/MM/yyyy`, `dddd, d MMMM yyyy`), in Hebrew or English. The chat's
+  own day/month order is detected across the whole album. The choice applies
+  everywhere (album, viewer, all three exports), is remembered in the
+  browser, and is saved in album.json.
 - Toggles to show/hide each piece of info per card — date, time, sender name,
   and message text — independently, both on screen and in the exported album.
 - Select photos and delete them from the album, with a one-click Undo.

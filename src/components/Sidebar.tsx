@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { Language, VisibleFields } from "../types";
 import { t } from "../lib/i18n";
 import { senderColor, senderInitial } from "../lib/senderColor";
+import { DATE_FORMATS, createDateFormatter, writeRawDate, type DateFormatId } from "../lib/dateFormat";
 import { ExportActions } from "./ExportActions";
 import { IconCheck, IconClose, IconPlus, IconRestore, IconUpload } from "./Icons";
 
@@ -18,6 +19,12 @@ type SidebarProps = {
   onIncludeVideosChange: (value: boolean) => void;
   visibleFields: VisibleFields;
   onToggleField: (field: keyof VisibleFields) => void;
+  dateFormat: DateFormatId;
+  onDateFormatChange: (format: DateFormatId) => void;
+  /** A date from this album, to show what each format looks like. */
+  sampleDate: string;
+  /** All of the album's dates, so the sample is read in the chat's own order. */
+  dateSamples: string[];
   orderChanged: boolean;
   onResetOrder: () => void;
   onNewImport: () => void;
@@ -38,6 +45,8 @@ const FIELD_TOGGLES: { field: keyof VisibleFields; labelKey: "showDate" | "showT
 
 export function Sidebar(props: SidebarProps) {
   const { language, open, onClose } = props;
+  const sample = props.sampleDate || writeRawDate(new Date(), "DMY");
+  const samples = props.sampleDate ? props.dateSamples : [sample];
 
   useEffect(() => {
     if (!open) return;
@@ -86,7 +95,7 @@ export function Sidebar(props: SidebarProps) {
         <section className="sidebar__section">
           <h3 className="sidebar__heading">{t(language, "displayTitle")}</h3>
           <ul className="settings-list">
-            {FIELD_TOGGLES.map(({ field, labelKey }) => (
+            {FIELD_TOGGLES.map(({ field, labelKey }) => [
               <li key={field}>
                 <label className="settings-row">
                   <span>{t(language, labelKey)}</span>
@@ -98,8 +107,32 @@ export function Sidebar(props: SidebarProps) {
                     onChange={() => props.onToggleField(field)}
                   />
                 </label>
+              </li>,
+              // The format choice sits right under the date switch it belongs to.
+              field === "date" && props.visibleFields.date && (
+              <li key="date-format">
+                <label className="settings-row settings-row--stacked">
+                  <span>{t(language, "dateFormatLabel")}</span>
+                  <select
+                    className="select"
+                    value={props.dateFormat}
+                    onChange={(event) => props.onDateFormatChange(event.target.value as DateFormatId)}
+                  >
+                    {DATE_FORMATS.map((format) => {
+                      const example = createDateFormatter(samples, format, language)(sample);
+                      return (
+                        <option key={format} value={format}>
+                          {format === "original"
+                            ? `${t(language, "dateFormatOriginal")} (${example})`
+                            : `${example}  —  ${format}`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
               </li>
-            ))}
+              ),
+            ])}
             {props.hasVideos && (
               <li>
                 <label className="settings-row">

@@ -3,6 +3,14 @@ import type { DragEvent as ChatDragEvent } from "react";
 import type { AlbumFilter, AlbumItem, Language, MediaFile, VisibleFields } from "./types";
 import { deriveAlbumNameFromZipFilename, getExtension, revokeMediaUrls, ZipImportError } from "./lib/zipUtils";
 import { readImport, type ImportInput } from "./lib/importFiles";
+import {
+  DEFAULT_DATE_FORMAT,
+  createDateFormatter,
+  detectDateOrder,
+  isDateFormatId,
+  writeRawDate,
+  type DateFormatId,
+} from "./lib/dateFormat";
 import { extractGroupName, parseWhatsAppChat } from "./lib/parseWhatsAppChat";
 import { buildAlbumItems } from "./lib/buildAlbumItems";
 import { t, isRtl, type TranslationKey } from "./lib/i18n";
@@ -45,14 +53,22 @@ function mediaTypeForUpload(file: File): "image" | "video" | null {
   return null;
 }
 
-/** The file's own date, in the same DD/MM/YYYY and HH:MM shape as the chat. */
-function formatFileDate(timestamp: number): { date: string; time: string } {
+/** The file's own date and time, written the way this album's chat writes them. */
+function formatFileDate(timestamp: number, order: ReturnType<typeof detectDateOrder>): { date: string; time: string } {
   const d = new Date(timestamp || Date.now());
   const pad = (n: number) => String(n).padStart(2, "0");
-  return {
-    date: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
-    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
-  };
+  return { date: writeRawDate(d, order), time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
+}
+
+const DATE_FORMAT_STORAGE_KEY = "chat-album:date-format";
+
+function loadDateFormat(): DateFormatId {
+  try {
+    const saved = localStorage.getItem(DATE_FORMAT_STORAGE_KEY);
+    return isDateFormatId(saved) ? saved : DEFAULT_DATE_FORMAT;
+  } catch {
+    return DEFAULT_DATE_FORMAT;
+  }
 }
 const DEFAULT_VISIBLE_FIELDS: VisibleFields = { date: true, time: true, sender: true, caption: true };
 
@@ -83,6 +99,7 @@ function App() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   const [notice, setNotice] = useState<string | null>(null);
+  const [dateFormat, setDateFormat] = useState<DateFormatId>(loadDateFormat);
   const [scrollToId, setScrollToId] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
 
@@ -124,6 +141,20 @@ function App() {
     [albumItems, filter, senderFilter, includeVideos]
   );
 
+  const formatDate = useMemo(
+    () => createDateFormatter(albumItems.map((item) => item.dateRaw), dateFormat, language),
+    [albumItems, dateFormat, language]
+  );
+
+  function handleDateFormatChange(format: DateFormatId) {
+    setDateFormat(format);
+    try {
+      localStorage.setItem(DATE_FORMAT_STORAGE_KEY, format);
+    } catch {
+      // Storage can be unavailable (private mode); the choice still applies now.
+    }
+  }
+
   const orderChanged = useMemo(() => !isOriginalOrder(albumItems, originalOrder), [albumItems, originalOrder]);
 
   const hasVideos = useMemo(() => albumItems.some((item) => item.media.type === "video"), [albumItems]);
@@ -159,6 +190,7 @@ function App() {
 
       // A digital album exported earlier: reopen it exactly as it was saved.
       if (result.kind === "album") {
+        if (isDateFormatId(result.manifest.dateFormat)) setDateFormat(result.manifest.dateFormat);
         startAlbum(
           result.items,
           result.mediaFiles,
@@ -217,6 +249,7 @@ function App() {
   function handleAddMedia(files: File[]) {
     const added: AlbumItem[] = [];
     const newMedia: MediaFile[] = [];
+    const dateOrder = detectDateOrder(albumItems.map((item) => item.dateRaw));
     let skipped = 0;
     for (const file of files) {
       const type = mediaTypeForUpload(file);
@@ -226,7 +259,7 @@ function App() {
       }
       const media: MediaFile = { filename: file.name, blob: file, url: URL.createObjectURL(file), type };
       newMedia.push(media);
-      const { date, time } = formatFileDate(file.lastModified);
+      const { date, time } = formatFileDate(file.lastModified, dateOrder);
       added.push({
         id: `added-${Date.now().toString(36)}-${added.length}-${Math.random().toString(36).slice(2, 7)}`,
         media,
@@ -416,6 +449,8 @@ function App() {
           openEditor: t(language, "openEditor"),
         },
         editorUrl: new URL(import.meta.env.BASE_URL, window.location.origin).href,
+        formatDate,
+        dateFormat,
       });
     });
   }
@@ -423,14 +458,14 @@ function App() {
   function handleExportWord() {
     return runExport(async () => {
       const { exportAlbumAsWord } = await import("./lib/exportWord");
-      await exportAlbumAsWord(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels() });
+      await exportAlbumAsWord(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels(), formatDate });
     });
   }
 
   function handleExportPowerPoint() {
     return runExport(async () => {
       const { exportAlbumAsPowerPoint } = await import("./lib/exportPowerPoint");
-      await exportAlbumAsPowerPoint(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels() });
+      await exportAlbumAsPowerPoint(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels(), formatDate });
     });
   }
 
@@ -524,6 +559,10 @@ function App() {
             onIncludeVideosChange={setIncludeVideos}
             visibleFields={visibleFields}
             onToggleField={handleToggleField}
+            dateFormat={dateFormat}
+            onDateFormatChange={handleDateFormatChange}
+            sampleDate={albumItems.find((item) => item.dateRaw)?.dateRaw ?? ""}
+            dateSamples={albumItems.map((item) => item.dateRaw)}
             orderChanged={orderChanged}
             onResetOrder={handleResetOrder}
             onNewImport={handleNewImport}
@@ -579,6 +618,7 @@ function App() {
               <AlbumPreview
                 items={visibleItems}
                 visibleFields={visibleFields}
+                formatDate={formatDate}
                 language={language}
                 selectedIds={selectedIds}
                 onCaptionChange={handleCaptionChange}

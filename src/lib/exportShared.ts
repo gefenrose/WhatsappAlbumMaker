@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import type { AlbumItem, VisibleFields } from "../types";
 import { sanitizeDownloadFilename } from "./filenames";
+import type { DateFormatter } from "./dateFormat";
 
 export type ExportLabels = {
   /** "photos" — shown after the item count on covers. */
@@ -17,20 +18,22 @@ export type DocumentExportOptions = {
   rtl: boolean;
   visibleFields: VisibleFields;
   labels: ExportLabels;
+  /** Turns the chat's raw date into the format the user picked. */
+  formatDate: DateFormatter;
 };
 
-export function itemDateTime(item: AlbumItem, visibleFields: VisibleFields): string {
-  return [visibleFields.date ? item.dateRaw : "", visibleFields.time ? item.timeRaw : ""]
+export function itemDateTime(item: AlbumItem, visibleFields: VisibleFields, formatDate: DateFormatter): string {
+  return [visibleFields.date ? formatDate(item.dateRaw) : "", visibleFields.time ? item.timeRaw : ""]
     .filter(Boolean)
     .join(" · ");
 }
 
 /** Text lines for an item, in reading order. Empty captions are left out:
  * a "no caption" placeholder is useful while editing, not in a keepsake. */
-export function itemText(item: AlbumItem, visibleFields: VisibleFields) {
+export function itemText(item: AlbumItem, visibleFields: VisibleFields, formatDate: DateFormatter) {
   return {
     sender: visibleFields.sender ? item.sender ?? "" : "",
-    dateTime: itemDateTime(item, visibleFields),
+    dateTime: itemDateTime(item, visibleFields, formatDate),
     caption: visibleFields.caption ? item.caption.trim() : "",
   };
 }

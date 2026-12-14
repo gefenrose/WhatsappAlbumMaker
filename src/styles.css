@@ -935,6 +935,44 @@ textarea {
   cursor: pointer;
 }
 
+.settings-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 6px 0 10px;
+  cursor: default;
+}
+
+.select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--wa-divider);
+  border-radius: 10px;
+  background: var(--wa-panel);
+  color: var(--wa-text);
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--wa-accent);
+  outline-offset: 1px;
+}
+
+.select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (prefers-color-scheme: dark) {
+  .select {
+    background: #2a3942;
+    border-color: #2a3942;
+  }
+}
+
 .switch {
   appearance: none;
   -webkit-appearance: none;
