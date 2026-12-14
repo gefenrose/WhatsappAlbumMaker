@@ -860,7 +860,7 @@ textarea {
   padding: 16px 14px 120px;
 }
 
-/* Sidebar — a permanent panel on wide screens, a bottom sheet on phones. */
+/* Sidebar - a permanent panel on wide screens, a bottom sheet on phones. */
 
 .sidebar {
   background: var(--wa-panel);

@@ -143,7 +143,7 @@ export function Sidebar(props: SidebarProps) {
                         <option key={format} value={format}>
                           {format === "original"
                             ? `${t(language, "dateFormatOriginal")} (${isolate(example)})`
-                            : `${isolate(example)}  —  ${isolate(format)}`}
+                            : `${isolate(example)} - ${isolate(format)}`}
                         </option>
                       );
                     })}
@@ -166,7 +166,7 @@ export function Sidebar(props: SidebarProps) {
                         <option key={format} value={format}>
                           {format === "original"
                             ? `${t(language, "dateFormatOriginal")} (${isolate(example)})`
-                            : `${isolate(example)}  —  ${isolate(format)}`}
+                            : `${isolate(example)} - ${isolate(format)}`}
                         </option>
                       );
                     })}

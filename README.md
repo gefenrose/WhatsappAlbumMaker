@@ -4,7 +4,7 @@
 
 A local-first web app that turns a WhatsApp group chat export into a digital
 keepsake photo (and video) album you can export and share as a self-contained
-`.zip`. Everything — unzipping, parsing, matching captions, and exporting —
+`.zip`. Everything - unzipping, parsing, matching captions, and exporting -
 runs entirely in your browser. Nothing is uploaded anywhere.
 
 ## Privacy
@@ -25,7 +25,7 @@ runs entirely in your browser. Nothing is uploaded anywhere.
   out of the album.
 - Automatic matching of photos to captions, using the message's own text first
   and falling back to nearby messages from the same sender.
-- Editable album preview — click any caption to correct it.
+- Editable album preview - click any caption to correct it.
 - Add more photos and videos after importing: the "+" button in the top bar
   or drag files onto the album. They join the end of the album with their
   file's date, ready to caption and reorder.
@@ -37,8 +37,8 @@ runs entirely in your browser. Nothing is uploaded anywhere.
   auto-scroll near the screen edges) or use the arrow buttons on each card.
   The export follows the new order, and "Restore chat order" brings back the
   original sequence.
-- WhatsApp-style interface — app bar, chat canvas with message bubbles and
-  per-sender name colors, date separators, settings-style switches — with
+- WhatsApp-style interface - app bar, chat canvas with message bubbles and
+  per-sender name colors, date separators, settings-style switches - with
   light and dark themes that follow the system setting. On a computer the
   options sit in a side panel; on a phone they open as a bottom sheet and the
   exports sit behind a floating button.
@@ -46,7 +46,7 @@ runs entirely in your browser. Nothing is uploaded anywhere.
   previous/next navigation and keyboard support (arrow keys, Escape).
 - Optional "Include videos" toggle to bring videos from the chat into the
   album alongside photos, playable inline.
-- Choose how dates are shown — as in the chat, `dd/MM/yyyy`, `dd/MM/yy`,
+- Choose how dates are shown - as in the chat, `dd/MM/yyyy`, `dd/MM/yy`,
   `d.M.yyyy`, `yyyy-MM-dd`, `MM/dd/yyyy`, `d MMMM yyyy`, or with the weekday
   (`dddd, dd/MM/yyyy`, `dddd, d MMMM yyyy`), in Hebrew or English. The chat's
   own day/month order is detected across the whole album. The choice applies
@@ -56,8 +56,8 @@ runs entirely in your browser. Nothing is uploaded anywhere.
   `HH:mm:ss` (seconds only where the chat recorded them, as iPhone exports
   do), or 12-hour `h:mm a` / `hh:mm a` with לפנה״צ/אחה״צ in Hebrew and
   AM/PM in English.
-- Toggles to show/hide each piece of info per card — date, time, sender name,
-  and message text — independently, both on screen and in the exported album.
+- Toggles to show/hide each piece of info per card - date, time, sender name,
+  and message text - independently, both on screen and in the exported album.
 - Select photos and delete them from the album, with a one-click Undo.
 - Filter by "all / with captions / missing captions", and by one or more
   senders at once (toggle any combination of senders on or off).
@@ -70,7 +70,7 @@ runs entirely in your browser. Nothing is uploaded anywhere.
   right above the import box.
 - One-click **Export Digital Album**: downloads a self-contained `.zip`
   containing an `index.html` viewer plus a `media/` folder with all the
-  photos and videos. Unzip it anywhere and open `index.html` in any browser —
+  photos and videos. Unzip it anywhere and open `index.html` in any browser -
   no internet connection or app required. The album uses the same
   WhatsApp-style look (day separators, sender colors, light and dark), and
   tapping any photo or video opens a full-screen viewer with a counter,
@@ -83,7 +83,7 @@ runs entirely in your browser. Nothing is uploaded anywhere.
   set per line, so Hebrew and English captions both read correctly. Photos
   are embedded as compressed JPEGs (max 2000px) to keep files small. Neither
   format can embed a reliably playable video, so a video appears as a frame
-  from it with a play symbol, linked to the file — if the export includes any
+  from it with a play symbol, linked to the file - if the export includes any
   videos, the download becomes a `.zip` containing the document plus a
   `media/` folder (keep the two together).
 
@@ -103,10 +103,10 @@ npm run build
 ```
 
 The build output is written to `dist/` and can be hosted as static files (or
-opened locally) — no server-side code is required.
+opened locally) - no server-side code is required.
 
 Deployment: every push to `main` deploys to Vercel (project `chat-album`) and
-to GitHub Pages. The Vite base path switches automatically — `/` on Vercel,
+to GitHub Pages. The Vite base path switches automatically - `/` on Vercel,
 `/WhatsappAlbumMaker/` on GitHub Pages.
 
 ## How to export your WhatsApp chat
@@ -114,7 +114,7 @@ to GitHub Pages. The Vite base path switches automatically — `/` on Vercel,
 1. Open the WhatsApp group you want to turn into an album.
 2. Open the group info (tap the group name/header).
 3. Choose **Export Chat**.
-4. Choose **Include Media** (this is required — without it, no photos will be
+4. Choose **Include Media** (this is required - without it, no photos will be
    exported, only text).
 5. Save or share the resulting `.zip` file to a location you can access from
    your computer or phone's browser (e.g. AirDrop, email to yourself, a
@@ -123,7 +123,7 @@ to GitHub Pages. The Vite base path switches automatically — `/` on Vercel,
    **Choose ZIP file** to select it.
 
 > **Please note:** the exported `.zip` only includes photos and videos that
-> have already been downloaded and are visible in that WhatsApp chat — not
+> have already been downloaded and are visible in that WhatsApp chat - not
 > your phone's full camera roll, other chats, or media still marked "tap to
 > download." If needed, open those items in WhatsApp first so they're saved
 > to the chat before exporting.
@@ -142,12 +142,12 @@ to GitHub Pages. The Vite base path switches automatically — `/` on Vercel,
    message text if you'd rather keep the album simpler.
 6. When you're happy with the album, choose an export:
    - **Export Digital Album** downloads a `.zip` named after the chat itself,
-     which you can keep, share, or archive — unzip it and open `index.html`
+     which you can keep, share, or archive - unzip it and open `index.html`
      to view the album offline in any browser.
    - **Export as Word** or **Export as PowerPoint** downloads a `.docx` or
      `.pptx` file instead, for sharing as a document or presentation. If the
      export includes videos, you'll get a `.zip` (document + `media/`
-     folder) instead of a single file — unzip it and keep both together so
+     folder) instead of a single file - unzip it and keep both together so
      the video links work.
 
 ## Tech stack
@@ -156,7 +156,7 @@ to GitHub Pages. The Vite base path switches automatically — `/` on Vercel,
 - [JSZip](https://stuk.github.io/jszip/) for in-browser ZIP extraction and
   for building the exported digital album `.zip`
 - [docx](https://docx.js.org/) for Word export, [pptxgenjs](https://gitbrent.github.io/PptxGenJS/)
-  for PowerPoint export — both lazy-loaded only when you use that export
+  for PowerPoint export - both lazy-loaded only when you use that export
 - Plain CSS (no UI framework), mobile-first, with RTL support
 - No backend, no database, no analytics
 
@@ -189,7 +189,7 @@ src/
 
 - The parser supports the most common WhatsApp export formats. Extremely
   unusual locales/date formats may need small parser tweaks.
-- Videos are off by default in the on-screen album (photo-first) — turn on
+- Videos are off by default in the on-screen album (photo-first) - turn on
   "Include videos" in the toolbar to bring them into view and into any
   export. In Word/PowerPoint, a video's link only resolves if the `.docx`/
   `.pptx` and its `media/` folder stay in the same place after unzipping.

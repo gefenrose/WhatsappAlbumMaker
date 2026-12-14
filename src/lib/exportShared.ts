@@ -4,7 +4,7 @@ import { sanitizeDownloadFilename } from "./filenames";
 import type { DateFormatter, TimeFormatter } from "./dateFormat";
 
 export type ExportLabels = {
-  /** "photos" — shown after the item count on covers. */
+  /** "photos" - shown after the item count on covers. */
   photoCount: string;
   videoLabel: string;
   /** Link text under a video placeholder in documents. */
@@ -54,8 +54,8 @@ const STRONG_CHAR = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF\u0590-\u08FF
 const RTL_CHAR = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 
 /** Direction of a piece of text from its first strong character (what
- * dir="auto" does in HTML), so a Hebrew caption in an English album — or the
- * other way round — keeps its punctuation in the right place. */
+ * dir="auto" does in HTML), so a Hebrew caption in an English album - or the
+ * other way round - keeps its punctuation in the right place. */
 export function textIsRtl(text: string, fallback: boolean): boolean {
   const match = text.match(STRONG_CHAR);
   return match ? RTL_CHAR.test(match[0]) : fallback;
@@ -78,8 +78,8 @@ export function downloadBlob(blob: Blob, fileName: string): void {
 }
 
 /**
- * Downloads a document on its own, or — when it links to videos, which no
- * document format can embed as reliably playable media — zipped together
+ * Downloads a document on its own, or - when it links to videos, which no
+ * document format can embed as reliably playable media - zipped together
  * with a media/ folder so the relative links keep working once extracted.
  */
 export async function downloadDocument(
