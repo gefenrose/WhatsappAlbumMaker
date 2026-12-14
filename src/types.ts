@@ -1,4 +1,4 @@
-import type { DateFormatId } from "./lib/dateFormat";
+import type { DateFormatId, TimeFormatId } from "./lib/dateFormat";
 
 export type ChatMessage = {
   id: string;
@@ -60,4 +60,5 @@ export type AlbumManifest = {
   }[];
   /** How dates are shown; absent in albums exported before it existed. */
   dateFormat?: DateFormatId;
+  timeFormat?: TimeFormatId;
 };

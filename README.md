@@ -52,6 +52,10 @@ runs entirely in your browser. Nothing is uploaded anywhere.
   own day/month order is detected across the whole album. The choice applies
   everywhere (album, viewer, all three exports), is remembered in the
   browser, and is saved in album.json.
+- Choose how times are shown the same way: as in the chat, `HH:mm`, `H:mm`,
+  `HH:mm:ss` (seconds only where the chat recorded them, as iPhone exports
+  do), or 12-hour `h:mm a` / `hh:mm a` with לפנה״צ/אחה״צ in Hebrew and
+  AM/PM in English.
 - Toggles to show/hide each piece of info per card — date, time, sender name,
   and message text — independently, both on screen and in the exported album.
 - Select photos and delete them from the album, with a one-click Undo.

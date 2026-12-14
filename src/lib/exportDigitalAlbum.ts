@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import appIcon from "../../public/favicon.svg?raw";
 import type { AlbumItem, AlbumManifest, Language, VisibleFields } from "../types";
-import type { DateFormatId, DateFormatter } from "./dateFormat";
+import type { DateFormatId, DateFormatter, TimeFormatId, TimeFormatter } from "./dateFormat";
 import { sanitizeDownloadFilename, sanitizeMediaFilename, uniqueFilename } from "./filenames";
 import { senderColor } from "./senderColor";
 import { downloadBlob, itemText } from "./exportShared";
@@ -426,6 +426,8 @@ export async function exportDigitalAlbum(
     editorUrl: string;
     formatDate: DateFormatter;
     dateFormat: DateFormatId;
+    formatTime: TimeFormatter;
+    timeFormat: TimeFormatId;
   }
 ): Promise<void> {
   const { visibleFields, labels } = options;
@@ -436,6 +438,7 @@ export async function exportDigitalAlbum(
     language: options.language,
     visibleFields,
     dateFormat: options.dateFormat,
+    timeFormat: options.timeFormat,
     items: [],
   };
   const zip = new JSZip();
@@ -451,7 +454,7 @@ export async function exportDigitalAlbum(
     const filename = uniqueFilename(sanitizeMediaFilename(item.media.filename), usedFilenames);
     mediaFolder.file(filename, item.media.blob);
 
-    const text = itemText(item, visibleFields, options.formatDate);
+    const text = itemText(item, visibleFields, options.formatDate, options.formatTime);
     const entry: ViewerEntry = {
       type: item.media.type === "video" ? "video" : "image",
       src: `media/${encodeURIComponent(filename)}`,
@@ -477,7 +480,7 @@ export async function exportDigitalAlbum(
       bodyHtml += `\n      <div class="day"><span>${escapeHtml(options.formatDate(item.dateRaw))}</span></div>`;
     }
     previousDate = item.dateRaw || previousDate;
-    const cardEntry = { ...entry, dateTime: visibleFields.time ? item.timeRaw : "" };
+    const cardEntry = { ...entry, dateTime: visibleFields.time ? options.formatTime(item.timeRaw) : "" };
     bodyHtml += renderCard(cardEntry, index, labels);
   });
 

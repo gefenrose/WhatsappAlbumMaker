@@ -4,6 +4,7 @@ import type { AlbumItem, Language, VisibleFields } from "../types";
 import type { DropPosition } from "../lib/albumItems";
 import { t, type TranslationKey } from "../lib/i18n";
 import { senderColor } from "../lib/senderColor";
+import type { TimeFormatter } from "../lib/dateFormat";
 import { CaptionEditor } from "./CaptionEditor";
 import { IconChevronEnd, IconChevronStart, IconGrip, IconVideo } from "./Icons";
 
@@ -12,6 +13,7 @@ type AlbumCardProps = {
   language: Language;
   selected: boolean;
   visibleFields: VisibleFields;
+  formatTime: TimeFormatter;
   canMoveEarlier: boolean;
   canMoveLater: boolean;
   isDragging: boolean;
@@ -34,6 +36,7 @@ export function AlbumCard({
   language,
   selected,
   visibleFields,
+  formatTime,
   canMoveEarlier,
   canMoveLater,
   isDragging,
@@ -48,7 +51,7 @@ export function AlbumCard({
 
   // The date is shown once per day in a separator pill above the bubbles,
   // the way a chat groups its messages, so the bubble itself carries the time.
-  const meta = visibleFields.time ? item.timeRaw : "";
+  const meta = visibleFields.time ? formatTime(item.timeRaw) : "";
   const isVideo = item.media.type === "video";
 
   const classes = [

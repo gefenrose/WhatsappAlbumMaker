@@ -85,7 +85,7 @@ async function buildItemParagraphs(
   // Text paragraphs carry no explicit alignment: a bidirectional paragraph
   // then starts at the right edge and a regular one at the left, in both
   // Word and LibreOffice ("left"/"right" are mirrored for RTL paragraphs).
-  const text = itemText(item, options.visibleFields, options.formatDate);
+  const text = itemText(item, options.visibleFields, options.formatDate, options.formatTime);
   if (text.sender) {
     paragraphs.push(
       new Paragraph({

@@ -109,7 +109,7 @@ export async function exportAlbumAsPowerPoint(albumItems: AlbumItem[], options: 
     const slide = pptx.addSlide();
     slide.background = { color: "FFFFFF" };
 
-    const text = itemText(item, visibleFields, options.formatDate);
+    const text = itemText(item, visibleFields, options.formatDate, options.formatTime);
     const isVideo = item.media.type === "video";
     const hasPanel = Boolean(text.sender || text.dateTime || text.caption || isVideo);
 

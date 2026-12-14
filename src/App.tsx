@@ -5,11 +5,15 @@ import { deriveAlbumNameFromZipFilename, getExtension, revokeMediaUrls, ZipImpor
 import { readImport, type ImportInput } from "./lib/importFiles";
 import {
   DEFAULT_DATE_FORMAT,
+  DEFAULT_TIME_FORMAT,
   createDateFormatter,
+  createTimeFormatter,
   detectDateOrder,
   isDateFormatId,
+  isTimeFormatId,
   writeRawDate,
   type DateFormatId,
+  type TimeFormatId,
 } from "./lib/dateFormat";
 import { extractGroupName, parseWhatsAppChat } from "./lib/parseWhatsAppChat";
 import { buildAlbumItems } from "./lib/buildAlbumItems";
@@ -61,13 +65,22 @@ function formatFileDate(timestamp: number, order: ReturnType<typeof detectDateOr
 }
 
 const DATE_FORMAT_STORAGE_KEY = "chat-album:date-format";
+const TIME_FORMAT_STORAGE_KEY = "chat-album:time-format";
 
-function loadDateFormat(): DateFormatId {
+function loadSetting<T>(key: string, isValid: (value: unknown) => value is T, fallback: T): T {
   try {
-    const saved = localStorage.getItem(DATE_FORMAT_STORAGE_KEY);
-    return isDateFormatId(saved) ? saved : DEFAULT_DATE_FORMAT;
+    const saved = localStorage.getItem(key);
+    return isValid(saved) ? saved : fallback;
   } catch {
-    return DEFAULT_DATE_FORMAT;
+    return fallback;
+  }
+}
+
+function saveSetting(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage can be unavailable (private mode); the choice still applies now.
   }
 }
 const DEFAULT_VISIBLE_FIELDS: VisibleFields = { date: true, time: true, sender: true, caption: true };
@@ -99,7 +112,12 @@ function App() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   const [notice, setNotice] = useState<string | null>(null);
-  const [dateFormat, setDateFormat] = useState<DateFormatId>(loadDateFormat);
+  const [dateFormat, setDateFormat] = useState<DateFormatId>(() =>
+    loadSetting(DATE_FORMAT_STORAGE_KEY, isDateFormatId, DEFAULT_DATE_FORMAT)
+  );
+  const [timeFormat, setTimeFormat] = useState<TimeFormatId>(() =>
+    loadSetting(TIME_FORMAT_STORAGE_KEY, isTimeFormatId, DEFAULT_TIME_FORMAT)
+  );
   const [scrollToId, setScrollToId] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
 
@@ -146,13 +164,16 @@ function App() {
     [albumItems, dateFormat, language]
   );
 
+  const formatTime = useMemo(() => createTimeFormatter(timeFormat, language), [timeFormat, language]);
+
   function handleDateFormatChange(format: DateFormatId) {
     setDateFormat(format);
-    try {
-      localStorage.setItem(DATE_FORMAT_STORAGE_KEY, format);
-    } catch {
-      // Storage can be unavailable (private mode); the choice still applies now.
-    }
+    saveSetting(DATE_FORMAT_STORAGE_KEY, format);
+  }
+
+  function handleTimeFormatChange(format: TimeFormatId) {
+    setTimeFormat(format);
+    saveSetting(TIME_FORMAT_STORAGE_KEY, format);
   }
 
   const orderChanged = useMemo(() => !isOriginalOrder(albumItems, originalOrder), [albumItems, originalOrder]);
@@ -191,6 +212,7 @@ function App() {
       // A digital album exported earlier: reopen it exactly as it was saved.
       if (result.kind === "album") {
         if (isDateFormatId(result.manifest.dateFormat)) setDateFormat(result.manifest.dateFormat);
+        if (isTimeFormatId(result.manifest.timeFormat)) setTimeFormat(result.manifest.timeFormat);
         startAlbum(
           result.items,
           result.mediaFiles,
@@ -451,6 +473,8 @@ function App() {
         editorUrl: new URL(import.meta.env.BASE_URL, window.location.origin).href,
         formatDate,
         dateFormat,
+        formatTime,
+        timeFormat,
       });
     });
   }
@@ -458,14 +482,14 @@ function App() {
   function handleExportWord() {
     return runExport(async () => {
       const { exportAlbumAsWord } = await import("./lib/exportWord");
-      await exportAlbumAsWord(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels(), formatDate });
+      await exportAlbumAsWord(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels(), formatDate, formatTime });
     });
   }
 
   function handleExportPowerPoint() {
     return runExport(async () => {
       const { exportAlbumAsPowerPoint } = await import("./lib/exportPowerPoint");
-      await exportAlbumAsPowerPoint(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels(), formatDate });
+      await exportAlbumAsPowerPoint(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels(), formatDate, formatTime });
     });
   }
 
@@ -563,6 +587,9 @@ function App() {
             onDateFormatChange={handleDateFormatChange}
             sampleDate={albumItems.find((item) => item.dateRaw)?.dateRaw ?? ""}
             dateSamples={albumItems.map((item) => item.dateRaw)}
+            timeFormat={timeFormat}
+            onTimeFormatChange={handleTimeFormatChange}
+            sampleTime={albumItems.find((item) => item.timeRaw)?.timeRaw ?? ""}
             orderChanged={orderChanged}
             onResetOrder={handleResetOrder}
             onNewImport={handleNewImport}
@@ -619,6 +646,7 @@ function App() {
                 items={visibleItems}
                 visibleFields={visibleFields}
                 formatDate={formatDate}
+                formatTime={formatTime}
                 language={language}
                 selectedIds={selectedIds}
                 onCaptionChange={handleCaptionChange}

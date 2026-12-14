@@ -139,3 +139,74 @@ export function createDateFormatter(raws: string[], format: DateFormatId, langua
     return formatted;
   };
 }
+
+// ----- Time -----
+
+/** How times are shown. HH = 24-hour, h = 12-hour, a = AM/PM (in Hebrew:
+ * לפנה״צ/אחה״צ), ss = seconds (shown only when the chat recorded them). */
+export type TimeFormatId = "original" | "HH:mm" | "H:mm" | "HH:mm:ss" | "h:mm a" | "hh:mm a";
+
+export const TIME_FORMATS: TimeFormatId[] = ["original", "HH:mm", "H:mm", "HH:mm:ss", "h:mm a", "hh:mm a"];
+
+export const DEFAULT_TIME_FORMAT: TimeFormatId = "original";
+
+export function isTimeFormatId(value: unknown): value is TimeFormatId {
+  return typeof value === "string" && (TIME_FORMATS as string[]).includes(value);
+}
+
+type ParsedTime = { hours: number; minutes: number; seconds: number | null };
+
+/** Reads "18:43", "18:43:20", "6:43 PM", "6:43 p.m." (any spacing). */
+export function parseRawTime(raw: string): ParsedTime | null {
+  const match = raw.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])?\.?\s*[Mm]?\.?$/);
+  if (!match) return null;
+  let hours = Number.parseInt(match[1], 10);
+  const minutes = Number.parseInt(match[2], 10);
+  const seconds = match[3] ? Number.parseInt(match[3], 10) : null;
+  const meridiem = match[4]?.toLowerCase();
+  if (meridiem === "p" && hours < 12) hours += 12;
+  if (meridiem === "a" && hours === 12) hours = 0;
+  if (hours > 23 || minutes > 59 || (seconds !== null && seconds > 59)) return null;
+  return { hours, minutes, seconds };
+}
+
+export function formatTimeWith(time: ParsedTime, format: TimeFormatId, language: Language): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const { hours, minutes, seconds } = time;
+  switch (format) {
+    case "HH:mm":
+      return `${pad(hours)}:${pad(minutes)}`;
+    case "H:mm":
+      return `${hours}:${pad(minutes)}`;
+    case "HH:mm:ss":
+      // Android exports have no seconds; inventing ":00" would be wrong.
+      return seconds === null ? `${pad(hours)}:${pad(minutes)}` : `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+    case "h:mm a":
+    case "hh:mm a": {
+      // Spelled out rather than left to Intl, whose Hebrew data says "PM".
+      const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+      const hour = format === "hh:mm a" ? pad(hour12) : String(hour12);
+      const marker = language === "he" ? (hours < 12 ? "לפנה״צ" : "אחה״צ") : hours < 12 ? "AM" : "PM";
+      return `${hour}:${pad(minutes)} ${marker}`;
+    }
+    default:
+      return "";
+  }
+}
+
+export type TimeFormatter = (raw: string) => string;
+
+export function createTimeFormatter(format: TimeFormatId, language: Language): TimeFormatter {
+  if (format === "original") return (raw) => raw;
+  const cache = new Map<string, string>();
+  return (raw) => {
+    if (!raw) return raw;
+    let formatted = cache.get(raw);
+    if (formatted === undefined) {
+      const time = parseRawTime(raw);
+      formatted = time ? formatTimeWith(time, format, language) : raw;
+      cache.set(raw, formatted);
+    }
+    return formatted;
+  };
+}

@@ -2,9 +2,23 @@ import { useEffect } from "react";
 import type { Language, VisibleFields } from "../types";
 import { t } from "../lib/i18n";
 import { senderColor, senderInitial } from "../lib/senderColor";
-import { DATE_FORMATS, createDateFormatter, writeRawDate, type DateFormatId } from "../lib/dateFormat";
+import {
+  DATE_FORMATS,
+  TIME_FORMATS,
+  createDateFormatter,
+  createTimeFormatter,
+  writeRawDate,
+  type DateFormatId,
+  type TimeFormatId,
+} from "../lib/dateFormat";
 import { ExportActions } from "./ExportActions";
 import { IconCheck, IconClose, IconPlus, IconRestore, IconUpload } from "./Icons";
+
+/** Keeps a run of mixed Hebrew/Latin text in its own order inside a line
+ * (first-strong isolate), so "6:44 PM" doesn't get scrambled in an RTL menu. */
+function isolate(text: string): string {
+  return `\u2068${text}\u2069`;
+}
 
 type SidebarProps = {
   language: Language;
@@ -25,6 +39,10 @@ type SidebarProps = {
   sampleDate: string;
   /** All of the album's dates, so the sample is read in the chat's own order. */
   dateSamples: string[];
+  timeFormat: TimeFormatId;
+  onTimeFormatChange: (format: TimeFormatId) => void;
+  /** A time from this album, to show what each format looks like. */
+  sampleTime: string;
   orderChanged: boolean;
   onResetOrder: () => void;
   onNewImport: () => void;
@@ -47,6 +65,7 @@ export function Sidebar(props: SidebarProps) {
   const { language, open, onClose } = props;
   const sample = props.sampleDate || writeRawDate(new Date(), "DMY");
   const samples = props.sampleDate ? props.dateSamples : [sample];
+  const sampleTime = props.sampleTime || "18:30";
 
   useEffect(() => {
     if (!open) return;
@@ -123,8 +142,31 @@ export function Sidebar(props: SidebarProps) {
                       return (
                         <option key={format} value={format}>
                           {format === "original"
-                            ? `${t(language, "dateFormatOriginal")} (${example})`
-                            : `${example}  —  ${format}`}
+                            ? `${t(language, "dateFormatOriginal")} (${isolate(example)})`
+                            : `${isolate(example)}  —  ${isolate(format)}`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              </li>
+              ),
+              field === "time" && props.visibleFields.time && (
+              <li key="time-format">
+                <label className="settings-row settings-row--stacked">
+                  <span>{t(language, "timeFormatLabel")}</span>
+                  <select
+                    className="select"
+                    value={props.timeFormat}
+                    onChange={(event) => props.onTimeFormatChange(event.target.value as TimeFormatId)}
+                  >
+                    {TIME_FORMATS.map((format) => {
+                      const example = createTimeFormatter(format, language)(sampleTime);
+                      return (
+                        <option key={format} value={format}>
+                          {format === "original"
+                            ? `${t(language, "dateFormatOriginal")} (${isolate(example)})`
+                            : `${isolate(example)}  —  ${isolate(format)}`}
                         </option>
                       );
                     })}

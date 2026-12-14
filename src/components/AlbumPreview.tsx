@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { AlbumItem, Language, VisibleFields } from "../types";
 import type { DropPosition } from "../lib/albumItems";
 import { t } from "../lib/i18n";
-import type { DateFormatter } from "../lib/dateFormat";
+import type { DateFormatter, TimeFormatter } from "../lib/dateFormat";
 import { AlbumCard } from "./AlbumCard";
 import { Lightbox } from "./Lightbox";
 
@@ -11,6 +11,7 @@ type AlbumPreviewProps = {
   items: AlbumItem[];
   visibleFields: VisibleFields;
   formatDate: DateFormatter;
+  formatTime: TimeFormatter;
   language: Language;
   selectedIds: Set<string>;
   onCaptionChange: (id: string, caption: string) => void;
@@ -32,6 +33,7 @@ export function AlbumPreview({
   items,
   visibleFields,
   formatDate,
+  formatTime,
   language,
   selectedIds,
   onCaptionChange,
@@ -184,6 +186,7 @@ export function AlbumPreview({
                 language={language}
                 selected={selectedIds.has(item.id)}
                 visibleFields={visibleFields}
+                formatTime={formatTime}
                 canMoveEarlier={index > 0}
                 canMoveLater={index < items.length - 1}
                 isDragging={drag?.id === item.id}
@@ -213,6 +216,7 @@ export function AlbumPreview({
         <Lightbox
           item={lightboxItem}
           formatDate={formatDate}
+          formatTime={formatTime}
           language={language}
           hasPrev={lightboxIndex > 0}
           hasNext={lightboxIndex < photoItems.length - 1}
