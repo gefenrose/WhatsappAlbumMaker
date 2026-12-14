@@ -26,7 +26,12 @@ function getExtension(filename: string): string {
   return filename.slice(idx + 1).toLowerCase();
 }
 
-function mediaTypeForExtension(ext: string): MediaFile["type"] {
+// Stickers are .webp images ("STK-20240512-WA0005.webp" on Android,
+// "00000013-STICKER-2024-05-12-...webp" on iOS) and don't belong in a photo album.
+const STICKER_FILENAME = /^STK-|-STICKER-/i;
+
+function mediaTypeFor(filename: string, ext: string): MediaFile["type"] {
+  if (STICKER_FILENAME.test(filename)) return "other";
   if (IMAGE_EXTENSIONS.includes(ext)) return "image";
   if (VIDEO_EXTENSIONS.includes(ext)) return "video";
   return "other";
@@ -98,7 +103,7 @@ export async function extractWhatsAppZip(
       filename,
       blob,
       url,
-      type: mediaTypeForExtension(ext),
+      type: mediaTypeFor(filename, ext),
     });
     processed += 1;
     onProgress?.(Math.round((processed / Math.max(mediaEntries.length, 1)) * 100));

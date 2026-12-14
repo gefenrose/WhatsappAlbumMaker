@@ -47,7 +47,11 @@ export function ZipImporter({ language, onFileSelected, disabled }: ZipImporterP
       role="button"
       tabIndex={0}
       onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
+        if (disabled) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          inputRef.current?.click();
+        }
       }}
     >
       <div className="drop-zone__icon" aria-hidden="true">

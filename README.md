@@ -17,7 +17,10 @@ runs entirely in your browser. Nothing is uploaded anywhere.
 - Drag-and-drop (or click-to-browse) import of a WhatsApp chat export `.zip`.
 - Robust parser for WhatsApp's export formats (Android `date, time - Sender: text`
   and iOS `[date, time] Sender: text`), including multi-line messages, system
-  messages, and Hebrew/RTL text.
+  messages, and Hebrew/RTL text. Android's localized "(file attached)" marker,
+  "edited" suffixes, and placeholders such as "<Media omitted>" or deleted
+  messages are stripped so they never show up as captions. Stickers are left
+  out of the album.
 - Automatic matching of photos to captions, using the message's own text first
   and falling back to nearby messages from the same sender.
 - Editable album preview — click any caption to correct it.

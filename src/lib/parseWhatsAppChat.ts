@@ -22,10 +22,30 @@ const SENDER_TEXT = /^([^\n:]{1,60}?):\s([\s\S]*)$/;
 
 const ATTACHED_PATTERN = /<\s*(?:attached|מצורף)\s*:\s*([^>]+)>/i;
 
+// Android writes "IMG-...jpg (file attached)" with the marker localized
+// ("(קובץ מצורף)", "(archivo adjunto)", ...). The caption itself always goes on
+// the following line, so a short parenthesized note right after the filename
+// is the marker and is consumed together with it, whatever the language.
 const RAW_FILENAME_PATTERN = new RegExp(
-  `([\\w\\-]+\\.(?:${MEDIA_EXTENSIONS.join("|")}))`,
+  `([\\w\\-]+\\.(?:${MEDIA_EXTENSIONS.join("|")}))(?:[ \\t]*\\([^()\\n]{1,40}\\))?`,
   "gi"
 );
+
+// Suffix WhatsApp appends to edited messages (iOS and Android).
+const EDITED_MARKER = /\s*<\s*(?:this message was edited|ההודעה נערכה)\s*>\s*$/i;
+
+// Placeholder messages that carry no real text and must never become a caption.
+const PLACEHOLDER_TEXT = [
+  /^<[^<>\n]{1,40}>$/, // "<Media omitted>", "<המדיה לא נכללה>", "<View once voice message omitted>"
+  /^(?:this message was deleted|you deleted this message)\.?$/i,
+  /^(?:ההודעה נמחקה|מחקת את ההודעה הזו|הודעה זו נמחקה)\.?$/,
+  /^null$/i, // Android writes "null" for view-once media
+];
+
+export function isPlaceholderText(text: string): boolean {
+  const trimmed = text.trim();
+  return PLACEHOLDER_TEXT.some((pattern) => pattern.test(trimmed));
+}
 
 type LineMatch = {
   dateRaw: string;
@@ -167,7 +187,8 @@ export function parseWhatsAppChat(chatText: string): ChatMessage[] {
 function finalizeMessage(message: ChatMessage): void {
   const { filenames, cleanedText } = extractMediaFilenames(message.text);
   message.mediaFilenames = filenames;
-  message.text = cleanedText.trim();
+  const text = cleanedText.replace(EDITED_MARKER, "").trim();
+  message.text = isPlaceholderText(text) ? "" : text;
 }
 
 // Matches system messages like `Mom created group "Family Trip 2026"` or the
@@ -183,9 +204,14 @@ const GROUP_NAME_PATTERNS = [
  * Best-effort extraction of the WhatsApp group's name from its own system
  * messages, since the chat text export doesn't otherwise carry a group title.
  */
+const ENCRYPTION_NOTICE = /end-to-end encrypted|מוצפנות מקצה לקצה/i;
+
 export function extractGroupName(messages: ChatMessage[]): string | undefined {
+  // iOS prefixes system messages with the group's name as if it were the
+  // sender ("[date] Family Trip: ‎Messages and calls are end-to-end
+  // encrypted..."), so they don't look like system messages to the parser.
+  // Scan every message, not only the ones flagged as system.
   for (const message of messages) {
-    if (!message.isSystemMessage) continue;
     for (const pattern of GROUP_NAME_PATTERNS) {
       const match = message.text.match(pattern);
       if (match?.[1]) {
@@ -193,6 +219,13 @@ export function extractGroupName(messages: ChatMessage[]): string | undefined {
         if (name) return name;
       }
     }
+  }
+
+  // iOS fallback: the encryption notice that opens the export carries the
+  // chat's name in the sender slot.
+  const first = messages[0];
+  if (first?.sender && ENCRYPTION_NOTICE.test(first.text)) {
+    return stripInvisible(first.sender) || undefined;
   }
   return undefined;
 }
