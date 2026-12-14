@@ -14,7 +14,7 @@ import {
   IconUpload,
 } from "./Icons";
 
-type Platform = "ios" | "android";
+type Platform = "ios" | "android" | "web";
 
 type LandingProps = {
   language: Language;
@@ -27,6 +27,13 @@ type LandingProps = {
 const STEPS: Record<Platform, TranslationKey[]> = {
   ios: ["iosStep1", "iosStep2", "iosStep3", "iosStep4", "exportFinalStep"],
   android: ["androidStep1", "androidStep2", "androidStep3", "androidStep4", "exportFinalStep"],
+  web: ["webStep1", "webStep2", "webStep3", "webStep4", "webStep5"],
+};
+
+const PLATFORM_LABELS: Record<Platform, string> = {
+  ios: "iPhone",
+  android: "Android",
+  web: "WhatsApp Web",
 };
 
 const FLOW: { icon: ReactNode; key: TranslationKey }[] = [
@@ -35,8 +42,13 @@ const FLOW: { icon: ReactNode; key: TranslationKey }[] = [
   { icon: <IconDownload />, key: "flowDownload" },
 ];
 
+// Phones see their own steps; on a computer the visitor most likely uses
+// WhatsApp Web, so that tab opens first.
 function detectPlatform(): Platform {
-  return /android/i.test(navigator.userAgent) ? "android" : "ios";
+  const ua = navigator.userAgent;
+  if (/android/i.test(ua)) return "android";
+  if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+  return "web";
 }
 
 export function Landing({ language, loading, progress, errorMessage, onFileSelected }: LandingProps) {
@@ -100,7 +112,7 @@ export function Landing({ language, loading, progress, errorMessage, onFileSelec
           </h3>
 
           <div className="segmented" role="tablist" aria-label={t(language, "platformLabel")}>
-            {(["ios", "android"] as const).map((value) => (
+            {(["ios", "android", "web"] as const).map((value) => (
               <button
                 key={value}
                 type="button"
@@ -111,7 +123,7 @@ export function Landing({ language, loading, progress, errorMessage, onFileSelec
                 className={`segmented__option${platform === value ? " is-active" : ""}`}
                 onClick={() => setPlatform(value)}
               >
-                {value === "ios" ? "iPhone" : "Android"}
+                {PLATFORM_LABELS[value]}
               </button>
             ))}
           </div>
@@ -121,6 +133,7 @@ export function Landing({ language, loading, progress, errorMessage, onFileSelec
               <li key={key}>{t(language, key)}</li>
             ))}
           </ol>
+          {platform === "web" && <p className="steps-note">{t(language, "webNote")}</p>}
 
           <details className="good-to-know">
             <summary>{t(language, "goodToKnowTitle")}</summary>

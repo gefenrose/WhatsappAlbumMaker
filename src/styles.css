@@ -410,6 +410,7 @@ textarea {
 
 .landing__grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -577,6 +578,8 @@ textarea {
 
 .segmented {
   display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
   margin: 10px 0 16px;
   padding: 4px;
   border-radius: 999px;
@@ -584,9 +587,11 @@ textarea {
 }
 
 .segmented__option {
+  flex: 1 1 auto;
   border: none;
   border-radius: 999px;
-  padding: 8px 20px;
+  padding: 8px 18px;
+  white-space: nowrap;
   background: transparent;
   color: var(--wa-text-soft);
   font-size: 0.95rem;
@@ -603,6 +608,20 @@ textarea {
 @media (prefers-color-scheme: dark) {
   .segmented__option.is-active {
     background: #111b21;
+  }
+}
+
+/* On a phone the three tabs share the card's width evenly. */
+@media (max-width: 520px) {
+  .segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .segmented__option {
+    flex: 1 1 0;
+    padding: 8px 6px;
+    font-size: 0.9rem;
   }
 }
 
@@ -636,6 +655,16 @@ textarea {
   color: var(--wa-accent-strong);
   font-size: 0.85rem;
   font-weight: 700;
+}
+
+.steps-note {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--wa-chip);
+  color: var(--wa-text-soft);
+  font-size: 0.92rem;
+  line-height: 1.55;
 }
 
 .good-to-know {
