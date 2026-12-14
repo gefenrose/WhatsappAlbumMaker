@@ -4,11 +4,11 @@ import { deriveAlbumNameFromZipFilename, extractWhatsAppZip, revokeMediaUrls, Zi
 import { extractGroupName, parseWhatsAppChat } from "./lib/parseWhatsAppChat";
 import { buildAlbumItems } from "./lib/buildAlbumItems";
 import { t, isRtl, type TranslationKey } from "./lib/i18n";
-import { ZipImporter } from "./components/ZipImporter";
+import { Landing } from "./components/Landing";
 import { AlbumPreview } from "./components/AlbumPreview";
 import { Sidebar } from "./components/Sidebar";
 import { ExportActions } from "./components/ExportActions";
-import { IconClose, IconDownload, IconLock, IconTrash, IconTune } from "./components/Icons";
+import { IconClose, IconDownload, IconTrash, IconTune } from "./components/Icons";
 import {
   filterAlbumItems,
   isOriginalOrder,
@@ -35,14 +35,6 @@ const FILTERS: { value: AlbumFilter; labelKey: TranslationKey }[] = [
   { value: "missing-caption", labelKey: "filterMissingCaption" },
 ];
 
-const EXPORT_STEP_KEYS: TranslationKey[] = [
-  "exportStep1",
-  "exportStep2",
-  "exportStep3",
-  "exportStep4",
-  "exportStep5",
-  "exportStep6",
-];
 
 function App() {
   const [language, setLanguage] = useState<Language>("he");
@@ -361,37 +353,13 @@ function App() {
       </header>
 
       {showImporter && (
-        <main className="landing">
-          <div className="landing__card">
-            <ZipImporter language={language} onFileSelected={handleFileSelected} disabled={status === "loading"} />
-            {status === "loading" && (
-              <div className="progress" role="status">
-                <p className="status-text">
-                  {t(language, "processing")} {progress > 0 ? `${progress}%` : ""}
-                </p>
-                <div className="progress__track">
-                  <div className="progress__bar" style={{ width: `${progress}%` }} />
-                </div>
-              </div>
-            )}
-            {status === "error" && errorMessage && <p className="error-text error-text--center">{errorMessage}</p>}
-          </div>
-
-          <section className="landing__card export-instructions">
-            <h2 className="export-instructions__title">{t(language, "howToExportTitle")}</h2>
-            <ol className="export-instructions__list">
-              {EXPORT_STEP_KEYS.map((key) => (
-                <li key={key}>{t(language, key)}</li>
-              ))}
-            </ol>
-            <p className="export-instructions__note">{t(language, "exportScopeNote")}</p>
-          </section>
-
-          <p className="privacy-notice">
-            <IconLock width={16} height={16} />
-            {t(language, "privacyNotice")}
-          </p>
-        </main>
+        <Landing
+          language={language}
+          loading={status === "loading"}
+          progress={progress}
+          errorMessage={status === "error" ? errorMessage : null}
+          onFileSelected={handleFileSelected}
+        />
       )}
 
       {ready && (

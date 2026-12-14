@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { DragEvent } from "react";
 import type { Language } from "../types";
 import { t } from "../lib/i18n";
-import { IconImage } from "./Icons";
+import { IconUpload } from "./Icons";
 
 type ZipImporterProps = {
   language: Language;
@@ -27,42 +27,27 @@ export function ZipImporter({ language, onFileSelected, disabled }: ZipImporterP
     if (!disabled) setIsDragActive(true);
   }
 
-  function handleDragLeave() {
-    setIsDragActive(false);
-  }
-
   function handleInputChange() {
     const file = inputRef.current?.files?.[0];
     if (file) onFileSelected(file);
+    // Allow choosing the same file again after an error.
+    if (inputRef.current) inputRef.current.value = "";
   }
 
   return (
     <div
-      className={`drop-zone${isDragActive ? " drop-zone--active" : ""}${
-        disabled ? " drop-zone--disabled" : ""
-      }`}
+      className={`drop-zone${isDragActive ? " drop-zone--active" : ""}${disabled ? " drop-zone--disabled" : ""}`}
       onDrop={handleDrop}
       onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
+      onDragLeave={() => setIsDragActive(false)}
       onClick={() => !disabled && inputRef.current?.click()}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (disabled) return;
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          inputRef.current?.click();
-        }
-      }}
     >
       <div className="drop-zone__icon" aria-hidden="true">
-        <IconImage width={34} height={34} />
+        <IconUpload width={32} height={32} />
       </div>
-      <p className="drop-zone__title">{t(language, "dropZoneTitle")}</p>
-      <p className="drop-zone__subtitle">{t(language, "dropZoneSubtitle")}</p>
       <button
         type="button"
-        className="button button--primary"
+        className="button button--primary button--large"
         disabled={disabled}
         onClick={(event) => {
           event.stopPropagation();
@@ -71,13 +56,16 @@ export function ZipImporter({ language, onFileSelected, disabled }: ZipImporterP
       >
         {t(language, "chooseFile")}
       </button>
+      <p className="drop-zone__hint">{t(language, "dragHint")}</p>
       <input
         ref={inputRef}
         type="file"
-        accept=".zip"
+        accept=".zip,application/zip,application/x-zip-compressed"
         className="visually-hidden"
         onChange={handleInputChange}
         disabled={disabled}
+        tabIndex={-1}
+        aria-hidden="true"
       />
     </div>
   );
