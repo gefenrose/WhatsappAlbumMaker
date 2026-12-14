@@ -1,26 +1,55 @@
-import JSZip from "jszip";
 import pptxgen from "pptxgenjs";
-import type { AlbumItem, Language, VisibleFields } from "../types";
-import { convertImageToPng, fitWithinBox } from "./imageConversion";
-import { sanitizeDownloadFilename, sanitizeMediaFilename, uniqueFilename } from "./filenames";
+import type { AlbumItem } from "../types";
+import { createVideoPoster, fitWithinBox, prepareImageForDocument, type PreparedImage } from "./imageConversion";
+import { sanitizeMediaFilename, uniqueFilename } from "./filenames";
+import { senderColor } from "./senderColor";
+import { coverSubtitle, downloadDocument, itemText, textIsRtl, type DocumentExportOptions } from "./exportShared";
 
-const SLIDE_WIDTH_IN = 13.33;
-const IMAGE_BOX = { x: 1.665, y: 0.4, w: 10.0, h: 4.9 };
-const TEXT_X = 0.9;
-const TEXT_W = SLIDE_WIDTH_IN - TEXT_X * 2;
+// LAYOUT_WIDE is 13.33 x 7.5 in. Each slide puts the photo on one side and a
+// text panel on the reading-start side (right in Hebrew, left in English).
+const SLIDE = { w: 13.33, h: 7.5 };
+const MARGIN = 0.5;
+const GAP = 0.35;
+const PANEL_W = 3.4;
+const FONT = "Arial";
+const ACCENT = "008069";
 
-export async function exportAlbumAsPowerPoint(
-  albumItems: AlbumItem[],
-  options: {
-    title: string;
-    rtl: boolean;
-    language: Language;
-    noCaptionLabel: string;
-    videoLabel: string;
-    visibleFields: VisibleFields;
-  }
-): Promise<void> {
-  const { rtl, visibleFields, noCaptionLabel, videoLabel } = options;
+function hex(color: string): string {
+  return color.startsWith("#") ? color.slice(1) : "667781";
+}
+
+function captionFontSize(caption: string): number {
+  if (caption.length > 320) return 13;
+  if (caption.length > 180) return 15;
+  if (caption.length > 80) return 17;
+  return 20;
+}
+
+function addFittedImage(
+  slide: pptxgen.Slide,
+  image: PreparedImage,
+  area: { x: number; y: number; w: number; h: number },
+  hyperlink?: string
+): void {
+  const size = fitWithinBox(image.width, image.height, { width: area.w, height: area.h });
+  slide.addImage({
+    data: image.dataUrl,
+    x: area.x + (area.w - size.width) / 2,
+    y: area.y + (area.h - size.height) / 2,
+    w: size.width,
+    h: size.height,
+    ...(hyperlink ? { hyperlink: { url: hyperlink } } : {}),
+  });
+}
+
+export async function exportAlbumAsPowerPoint(albumItems: AlbumItem[], options: DocumentExportOptions): Promise<void> {
+  const { rtl, labels, visibleFields } = options;
+  // The panel sits on the album's reading side; each text inside it follows
+  // its own direction.
+  const textDirection = (value: string) => {
+    const valueRtl = textIsRtl(value, rtl);
+    return { align: (valueRtl ? "right" : "left") as "right" | "left", rtlMode: valueRtl };
+  };
 
   const pptx = new pptxgen();
   pptx.layout = "LAYOUT_WIDE";
@@ -28,139 +57,175 @@ export async function exportAlbumAsPowerPoint(
   pptx.title = options.title;
 
   const usedMediaFilenames = new Set<string>();
-  const videoLinks: { filename: string; blob: Blob }[] = [];
+  const videoFiles: { filename: string; blob: Blob }[] = [];
+  const hasVideos = albumItems.some((item) => item.media.type === "video");
 
+  // Cover slide
+  const cover = pptx.addSlide();
+  cover.background = { color: "FFFFFF" };
+  cover.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: SLIDE.w, h: 0.18, fill: { color: ACCENT }, line: { type: "none" } });
+  cover.addText(options.title, {
+    x: 1,
+    y: 2.4,
+    w: SLIDE.w - 2,
+    h: 1.4,
+    align: "center",
+    valign: "middle",
+    fontFace: FONT,
+    fontSize: 44,
+    bold: true,
+    color: ACCENT,
+    rtlMode: textIsRtl(options.title, rtl),
+    fit: "shrink",
+  });
+  cover.addText(coverSubtitle(albumItems, labels), {
+    x: 1,
+    y: 3.9,
+    w: SLIDE.w - 2,
+    h: 0.6,
+    align: "center",
+    fontFace: FONT,
+    fontSize: 20,
+    color: "667781",
+    rtlMode: rtl,
+  });
+  if (hasVideos) {
+    cover.addText(labels.videoFolderNote, {
+      x: 1.5,
+      y: 6.2,
+      w: SLIDE.w - 3,
+      h: 0.6,
+      align: "center",
+      fontFace: FONT,
+      fontSize: 13,
+      color: "667781",
+      rtlMode: rtl,
+    });
+  }
+
+  // Sequential on purpose: decoding hundreds of photos at once can exhaust
+  // memory on a phone.
   for (const item of albumItems) {
     const slide = pptx.addSlide();
     slide.background = { color: "FFFFFF" };
 
-    if (item.media.type === "video") {
-      const filename = uniqueFilename(sanitizeMediaFilename(item.media.filename), usedMediaFilenames);
-      videoLinks.push({ filename, blob: item.media.blob });
+    const text = itemText(item, visibleFields);
+    const isVideo = item.media.type === "video";
+    const hasPanel = Boolean(text.sender || text.dateTime || text.caption || isVideo);
 
-      slide.addShape(pptx.ShapeType.rect, {
-        x: IMAGE_BOX.x,
-        y: IMAGE_BOX.y,
-        w: IMAGE_BOX.w,
-        h: IMAGE_BOX.h,
-        fill: { color: "EFEFEF" },
-        line: { color: "CCCCCC", width: 1 },
-      });
-      slide.addText(`🎥\n${videoLabel}: ${item.media.filename}`, {
-        x: IMAGE_BOX.x,
-        y: IMAGE_BOX.y,
-        w: IMAGE_BOX.w,
-        h: IMAGE_BOX.h,
-        align: "center",
-        valign: "middle",
-        fontSize: 20,
-        color: "1155CC",
-        underline: {},
-        hyperlink: { url: `media/${filename}` },
-      });
+    const imageArea = hasPanel
+      ? {
+          x: rtl ? MARGIN : MARGIN + PANEL_W + GAP,
+          y: MARGIN,
+          w: SLIDE.w - MARGIN * 2 - PANEL_W - GAP,
+          h: SLIDE.h - MARGIN * 2,
+        }
+      : { x: MARGIN, y: MARGIN, w: SLIDE.w - MARGIN * 2, h: SLIDE.h - MARGIN * 2 };
+    const panelX = rtl ? SLIDE.w - MARGIN - PANEL_W : MARGIN;
+
+    let videoLink: string | undefined;
+    if (isVideo) {
+      const filename = uniqueFilename(sanitizeMediaFilename(item.media.filename), usedMediaFilenames);
+      videoFiles.push({ filename, blob: item.media.blob });
+      videoLink = `media/${filename}`;
+      try {
+        addFittedImage(slide, await createVideoPoster(item.media.blob), imageArea, videoLink);
+      } catch {
+        // The link in the text panel still leads to the video.
+      }
     } else {
       try {
-        const { dataUrl, width, height } = await convertImageToPng(item.media.blob);
-        const size = fitWithinBox(width, height, { width: IMAGE_BOX.w, height: IMAGE_BOX.h });
-        const x = IMAGE_BOX.x + (IMAGE_BOX.w - size.width) / 2;
-        const y = IMAGE_BOX.y + (IMAGE_BOX.h - size.height) / 2;
-        slide.addImage({ data: dataUrl, x, y, w: size.width, h: size.height });
+        addFittedImage(slide, await prepareImageForDocument(item.media.blob), imageArea);
       } catch {
-        slide.addText(options.language === "he" ? "לא ניתן לטעון תמונה" : "Image could not be loaded", {
-          x: IMAGE_BOX.x,
-          y: IMAGE_BOX.y,
-          w: IMAGE_BOX.w,
-          h: IMAGE_BOX.h,
+        slide.addText(item.media.filename, {
+          ...imageArea,
           align: "center",
           valign: "middle",
-          fontSize: 16,
+          fontFace: FONT,
+          fontSize: 14,
           color: "999999",
         });
       }
     }
 
-    const dateTimeText = [
-      visibleFields.date ? item.dateRaw : "",
-      visibleFields.time ? item.timeRaw : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    if (!hasPanel) continue;
 
-    if (dateTimeText) {
-      slide.addText(dateTimeText, {
-        x: TEXT_X,
-        y: 5.55,
-        w: TEXT_W,
-        h: 0.3,
-        fontSize: 12,
-        color: "666666",
-        align: rtl ? "right" : "left",
-        rtlMode: rtl,
-      });
-    }
-
-    if (visibleFields.sender && item.sender) {
-      slide.addText(item.sender, {
-        x: TEXT_X,
-        y: 5.9,
-        w: TEXT_W,
-        h: 0.4,
-        fontSize: 18,
+    let y = MARGIN + 0.1;
+    if (text.sender) {
+      slide.addText(text.sender, {
+        x: panelX,
+        y,
+        w: PANEL_W,
+        h: 0.55,
+        ...textDirection(text.sender),
+        valign: "top",
+        fontFace: FONT,
+        fontSize: 22,
         bold: true,
-        color: "222222",
+        color: hex(senderColor(item.sender)),
+        fit: "shrink",
+      });
+      y += 0.6;
+    }
+    if (text.dateTime) {
+      slide.addText(text.dateTime, {
+        x: panelX,
+        y,
+        w: PANEL_W,
+        h: 0.4,
         align: rtl ? "right" : "left",
+        fontFace: FONT,
+        fontSize: 13,
+        color: "667781",
         rtlMode: rtl,
       });
+      y += 0.55;
     }
-
-    if (visibleFields.caption) {
-      slide.addText(item.caption || noCaptionLabel, {
-        x: TEXT_X,
-        y: 6.35,
-        w: TEXT_W,
-        h: 0.9,
-        fontSize: item.caption ? 14 : 12,
-        italic: !item.caption,
-        color: item.caption ? "333333" : "999999",
-        align: rtl ? "right" : "left",
-        rtlMode: rtl,
+    if (text.sender || text.dateTime) {
+      slide.addShape(pptx.ShapeType.line, {
+        x: panelX,
+        y: y + 0.05,
+        w: PANEL_W,
+        h: 0,
+        line: { color: "E9EDEF", width: 1 },
+      });
+      y += 0.25;
+    }
+    if (text.caption) {
+      const captionHeight = SLIDE.h - MARGIN - y - (isVideo ? 0.8 : 0);
+      slide.addText(text.caption, {
+        x: panelX,
+        y,
+        w: PANEL_W,
+        h: captionHeight,
+        ...textDirection(text.caption),
+        valign: "top",
+        fontFace: FONT,
+        fontSize: captionFontSize(text.caption),
+        color: "111B21",
+        lineSpacingMultiple: 1.15,
         fit: "shrink",
         wrap: true,
       });
     }
+    if (videoLink) {
+      slide.addText(`${labels.openVideo}`, {
+        x: panelX,
+        y: SLIDE.h - MARGIN - 0.6,
+        w: PANEL_W,
+        h: 0.5,
+        align: rtl ? "right" : "left",
+        valign: "bottom",
+        fontFace: FONT,
+        fontSize: 15,
+        color: "1155CC",
+        underline: { style: "sng" },
+        hyperlink: { url: videoLink },
+        rtlMode: rtl,
+      });
+    }
   }
 
-  const safeTitle = sanitizeDownloadFilename(options.title);
-
-  if (videoLinks.length === 0) {
-    await pptx.writeFile({ fileName: `${safeTitle}.pptx` });
-    return;
-  }
-
-  // Videos can't be embedded as playable media reliably across PowerPoint,
-  // Keynote, and Google Slides, so they're linked instead — bundling the
-  // presentation with a sibling media/ folder in a zip keeps that link
-  // resolvable once extracted.
   const pptxBlob = (await pptx.write({ outputType: "blob" })) as Blob;
-
-  const zip = new JSZip();
-  zip.file(`${safeTitle}.pptx`, pptxBlob);
-  const mediaFolder = zip.folder("media");
-  if (!mediaFolder) throw new Error("Could not create media folder in zip");
-  for (const { filename, blob } of videoLinks) {
-    mediaFolder.file(filename, blob);
-  }
-
-  const zipBlob = await zip.generateAsync({ type: "blob" });
-  const url = URL.createObjectURL(zipBlob);
-  try {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${safeTitle} (PowerPoint).zip`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  await downloadDocument(pptxBlob, options.title, "pptx", "PowerPoint", videoFiles);
 }

@@ -76,6 +76,10 @@ export const translations = {
     selectedCount: "selected",
     clearSelection: "Clear selection",
     reorderHint: "Drag a photo by its handle, or use the arrows, to change the album order.",
+    openVideo: "Click to play the video",
+    playVideo: "Play video",
+    videoFolderNote: "Videos are in the media folder next to this file. Keep them together so the video links work.",
+    albumHint: "Tap a photo or video to open it full screen. Swipe or use the arrows to move between them.",
   },
   he: {
     appTitle: "יוצר אלבום וואטסאפ",
@@ -151,6 +155,10 @@ export const translations = {
     selectedCount: "נבחרו",
     clearSelection: "ביטול הבחירה",
     reorderHint: "כדי לשנות את סדר האלבום, גררו תמונה בידית או השתמשו בחיצים.",
+    openVideo: "לחצו לצפייה בסרטון",
+    playVideo: "הפעלת הסרטון",
+    videoFolderNote: "הסרטונים נמצאים בתיקיית media שליד הקובץ. שמרו אותם יחד כדי שהקישורים לסרטונים יעבדו.",
+    albumHint: "הקישו על תמונה או סרטון כדי לפתוח אותם במסך מלא. החליקו או השתמשו בחיצים כדי לעבור ביניהם.",
   },
 } as const satisfies Record<Language, Record<string, string>>;
 

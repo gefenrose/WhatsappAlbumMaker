@@ -63,7 +63,7 @@ export function AlbumCard({
   return (
     <article className={classes} data-item-id={item.id}>
       {visibleFields.sender && item.sender && (
-        <p className="bubble__sender" style={{ color: senderColor(item.sender) }}>
+        <p className="bubble__sender" dir="auto" style={{ color: senderColor(item.sender) }}>
           {item.sender}
         </p>
       )}
@@ -129,7 +129,7 @@ export function AlbumCard({
               onClick={() => setIsEditing(true)}
               aria-label={t(language, "editCaption")}
             >
-              <span className={`bubble__caption${item.caption ? "" : " bubble__caption--empty"}`}>
+              <span dir="auto" className={`bubble__caption${item.caption ? "" : " bubble__caption--empty"}`}>
                 {item.caption || t(language, "noCaption")}
               </span>
               {meta && <span className="bubble__meta">{meta}</span>}

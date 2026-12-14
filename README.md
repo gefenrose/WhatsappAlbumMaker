@@ -52,18 +52,21 @@ runs entirely in your browser. Nothing is uploaded anywhere.
 - One-click **Export Digital Album**: downloads a self-contained `.zip`
   containing an `index.html` viewer plus a `media/` folder with all the
   photos and videos. Unzip it anywhere and open `index.html` in any browser —
-  no internet connection or app required — to browse every photo and video
-  with its date, sender, and caption. Since it's just an HTML page, videos
-  play natively, and photos open in the same click-to-magnify lightbox as
-  the in-app preview (with previous/next navigation).
+  no internet connection or app required. The album uses the same
+  WhatsApp-style look (day separators, sender colors, light and dark), and
+  tapping any photo or video opens a full-screen viewer with a counter,
+  previous/next arrows, swipe on touch screens, arrow keys and Escape, and
+  the phone's back button to close it.
 - **Export as Word** (`.docx`) and **Export as PowerPoint** (`.pptx`), for
-  sharing the album as a document or presentation. Both include one photo
-  per page/slide with date, sender, and caption, honor the "Show:" field
-  toggles, and support RTL text. Neither format can embed a truly playable
-  video, so video items appear as a clickable link instead — if the export
-  includes any videos, the download becomes a `.zip` containing the
-  document/presentation plus a `media/` folder, and the link opens the
-  video file once you've unzipped it (keep the two together).
+  sharing the album as a document or presentation. Both open with a cover
+  (album title and item count), then one photo per page/slide with sender,
+  date and caption, honoring the "Show:" field toggles. Text direction is
+  set per line, so Hebrew and English captions both read correctly. Photos
+  are embedded as compressed JPEGs (max 2000px) to keep files small. Neither
+  format can embed a reliably playable video, so a video appears as a frame
+  from it with a play symbol, linked to the file — if the export includes any
+  videos, the download becomes a `.zip` containing the document plus a
+  `media/` folder (keep the two together).
 
 ## Getting started
 

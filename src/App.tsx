@@ -235,70 +235,65 @@ function App() {
     clearUndo();
   }
 
-  async function handleExportDigitalAlbum() {
+  const exportTitle = albumName || t(language, "appTitle");
+
+  function documentLabels() {
+    return {
+      photoCount: t(language, "photoCount"),
+      videoLabel: t(language, "videoLabel"),
+      openVideo: t(language, "openVideo"),
+      videoFolderNote: t(language, "videoFolderNote"),
+    };
+  }
+
+  async function runExport(task: () => Promise<void>) {
     setExportMenuOpen(false);
     setExporting(true);
     setExportError(null);
     try {
+      await task();
+    } catch {
+      setExportError(t(language, "exportError"));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  function handleExportDigitalAlbum() {
+    return runExport(async () => {
       const { exportDigitalAlbum } = await import("./lib/exportDigitalAlbum");
       await exportDigitalAlbum(visibleItems, {
-        title: albumName || t(language, "appTitle"),
+        title: exportTitle,
         rtl,
         language,
-        noCaptionLabel: t(language, "noCaption"),
         visibleFields,
-        lightboxLabels: {
+        labels: {
+          photoCount: t(language, "photoCount"),
+          videoLabel: t(language, "videoLabel"),
+          openPhoto: t(language, "openPhoto"),
+          playVideo: t(language, "playVideo"),
           close: t(language, "closeLightbox"),
           previous: t(language, "previousPhoto"),
           next: t(language, "nextPhoto"),
+          of: t(language, "of"),
+          hint: t(language, "albumHint"),
         },
       });
-    } catch {
-      setExportError(t(language, "exportError"));
-    } finally {
-      setExporting(false);
-    }
+    });
   }
 
-  async function handleExportWord() {
-    setExportMenuOpen(false);
-    setExporting(true);
-    setExportError(null);
-    try {
+  function handleExportWord() {
+    return runExport(async () => {
       const { exportAlbumAsWord } = await import("./lib/exportWord");
-      await exportAlbumAsWord(visibleItems, {
-        title: albumName || t(language, "appTitle"),
-        rtl,
-        noCaptionLabel: t(language, "noCaption"),
-        videoLabel: t(language, "videoLabel"),
-        visibleFields,
-      });
-    } catch {
-      setExportError(t(language, "exportError"));
-    } finally {
-      setExporting(false);
-    }
+      await exportAlbumAsWord(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels() });
+    });
   }
 
-  async function handleExportPowerPoint() {
-    setExportMenuOpen(false);
-    setExporting(true);
-    setExportError(null);
-    try {
+  function handleExportPowerPoint() {
+    return runExport(async () => {
       const { exportAlbumAsPowerPoint } = await import("./lib/exportPowerPoint");
-      await exportAlbumAsPowerPoint(visibleItems, {
-        title: albumName || t(language, "appTitle"),
-        rtl,
-        language,
-        noCaptionLabel: t(language, "noCaption"),
-        videoLabel: t(language, "videoLabel"),
-        visibleFields,
-      });
-    } catch {
-      setExportError(t(language, "exportError"));
-    } finally {
-      setExporting(false);
-    }
+      await exportAlbumAsPowerPoint(visibleItems, { title: exportTitle, rtl, visibleFields, labels: documentLabels() });
+    });
   }
 
   const showImporter = status === "idle" || status === "loading" || status === "error";

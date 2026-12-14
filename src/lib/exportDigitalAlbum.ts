@@ -1,6 +1,29 @@
 import JSZip from "jszip";
 import type { AlbumItem, Language, VisibleFields } from "../types";
 import { sanitizeDownloadFilename, sanitizeMediaFilename, uniqueFilename } from "./filenames";
+import { senderColor } from "./senderColor";
+import { downloadBlob, itemText } from "./exportShared";
+
+export type DigitalAlbumLabels = {
+  photoCount: string;
+  videoLabel: string;
+  openPhoto: string;
+  playVideo: string;
+  close: string;
+  previous: string;
+  next: string;
+  of: string;
+  hint: string;
+};
+
+type ViewerEntry = {
+  type: "image" | "video";
+  src: string;
+  sender: string;
+  color: string;
+  dateTime: string;
+  caption: string;
+};
 
 function escapeHtml(text: string): string {
   return text
@@ -11,225 +34,320 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
-type PhotoEntry = {
-  src: string;
-  alt: string;
-  datetime: string;
-  sender: string;
-  caption: string;
-};
+/** Embeds data as JSON for the viewer script, guarding against a caption
+ * containing a literal "</script>" from breaking out of the tag. */
+function serializeForInlineScript(value: unknown): string {
+  // U+2028/U+2029 are valid in JSON but end a line inside a <script>.
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
 
-function renderCard(
-  item: AlbumItem,
-  mediaFilename: string,
-  noCaptionLabel: string,
-  visibleFields: VisibleFields,
-  photoIndex: number | null
-): string {
-  const dateTime = [
-    visibleFields.date ? item.dateRaw : "",
-    visibleFields.time ? item.timeRaw : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const mediaSrc = `media/${encodeURIComponent(mediaFilename)}`;
-  const mediaTag =
-    item.media.type === "video"
-      ? `<video class="media" src="${mediaSrc}" controls preload="metadata"></video>`
-      : `<img class="media media--photo" src="${mediaSrc}" alt="${escapeHtml(item.caption || mediaFilename)}" loading="lazy" data-photo-index="${photoIndex}" />`;
+const PLAY_ICON =
+  '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l10.5-6.5z"/></svg>';
+
+/** `entry.dateTime` holds just the time here: the date sits in the day separator. */
+function renderCard(entry: ViewerEntry, index: number, labels: DigitalAlbumLabels): string {
+  const media =
+    entry.type === "video"
+      ? `<video class="thumb" src="${entry.src}#t=0.5" preload="metadata" muted playsinline></video><span class="play">${PLAY_ICON}</span>`
+      : `<img class="thumb" src="${entry.src}" alt="${escapeHtml(entry.caption || entry.sender || labels.openPhoto)}" loading="lazy" />`;
+  const meta = entry.dateTime;
+  const label = entry.type === "video" ? labels.playVideo : labels.openPhoto;
 
   return `
-    <article class="card">
-      <div class="media-wrap">${mediaTag}</div>
-      <div class="card-body">
-        ${dateTime ? `<p class="datetime">${escapeHtml(dateTime)}</p>` : ""}
-        ${visibleFields.sender && item.sender ? `<p class="sender">${escapeHtml(item.sender)}</p>` : ""}
-        ${visibleFields.caption ? `<p class="caption${item.caption ? "" : " empty"}">${escapeHtml(item.caption || noCaptionLabel)}</p>` : ""}
-      </div>
-    </article>`;
+      <article class="bubble">
+        ${entry.sender ? `<p class="sender" dir="auto" style="color:${entry.color}">${escapeHtml(entry.sender)}</p>` : ""}
+        <button type="button" class="media" data-index="${index}" aria-label="${escapeHtml(label)}">${media}${
+          !entry.caption && meta ? `<span class="meta meta--overlay">${escapeHtml(meta)}</span>` : ""
+        }</button>
+        ${
+          entry.caption
+            ? `<p class="caption" dir="auto">${escapeHtml(entry.caption)}</p>${meta ? `<p class="meta">${escapeHtml(meta)}</p>` : ""}`
+            : ""
+        }
+      </article>`;
 }
 
-/** Embeds photo data as JSON for the lightbox script, guarding against a
- * caption containing a literal "</script>" from breaking out of the tag. */
-function serializeForInlineScript(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, "\\u003c");
-}
-
-function buildHtmlDocument(
-  title: string,
-  rtl: boolean,
-  language: Language,
-  cardsHtml: string,
-  photoEntries: PhotoEntry[],
-  lightboxLabels: { close: string; previous: string; next: string }
-): string {
+function buildHtmlDocument(options: {
+  title: string;
+  rtl: boolean;
+  language: Language;
+  subtitle: string;
+  bodyHtml: string;
+  entries: ViewerEntry[];
+  labels: DigitalAlbumLabels;
+}): string {
+  const { title, rtl, language, subtitle, bodyHtml, entries, labels } = options;
   return `<!doctype html>
 <html lang="${language}" dir="${rtl ? "rtl" : "ltr"}">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#008069" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#202c33" media="(prefers-color-scheme: dark)" />
 <title>${escapeHtml(title)}</title>
 <style>
-  :root { color-scheme: light; }
+  :root {
+    color-scheme: light dark;
+    --bar: #008069; --bar-text: #fff; --chat: #efeae2; --dots: rgba(84,101,111,.07);
+    --bubble: #fff; --text: #111b21; --muted: #667781; --pill: #fff; --hint-bg: #ffeecd; --hint-text: #54656f;
+    --accent: #00a884; --shadow: 0 1px .5px rgba(11,20,26,.13);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bar: #202c33; --bar-text: #e9edef; --chat: #0b141a; --dots: rgba(233,237,239,.035);
+      --bubble: #202c33; --text: #e9edef; --muted: #8696a0; --pill: #182229; --hint-bg: #182229; --hint-text: #ffd279;
+      --shadow: 0 1px .5px rgba(0,0,0,.35);
+    }
+  }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0;
-    background: #faf7f2;
-    color: #2c2a28;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    margin: 0; min-height: 100svh; color: var(--text); font-size: 16px; line-height: 1.45;
+    font-family: "Segoe UI", "Helvetica Neue", Helvetica, "Noto Sans Hebrew", "Arial Hebrew", Arial, sans-serif;
+    background-color: var(--chat);
+    background-image: radial-gradient(var(--dots) 1.2px, transparent 1.2px); background-size: 22px 22px;
+    -webkit-font-smoothing: antialiased;
   }
-  header { padding: 28px 16px 16px; text-align: center; }
-  h1 { margin: 0; font-size: 1.75rem; }
-  .grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 16px;
-    padding: 16px;
-    max-width: 1200px;
-    margin: 0 auto;
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  header {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; justify-content: center;
+    min-height: 60px; padding: 8px 20px; padding-top: max(8px, env(safe-area-inset-top));
+    background: var(--bar); color: var(--bar-text);
   }
-  @media (min-width: 640px) { .grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (min-width: 960px) { .grid { grid-template-columns: repeat(3, 1fr); } }
-  .card {
-    background: #fff;
-    border-radius: 18px;
-    overflow: hidden;
-    box-shadow: 0 2px 10px rgba(44, 42, 40, 0.08);
-    display: flex;
-    flex-direction: column;
+  h1 { margin: 0; text-align: start; font-size: 1.2rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .subtitle { margin: 0; font-size: .85rem; opacity: .85; }
+  main { max-width: 1400px; margin: 0 auto; padding: 14px 14px 48px; }
+  .hint {
+    display: table; max-width: 520px; margin: 4px auto 14px; padding: 6px 12px; border-radius: 8px; text-align: center;
+    background: var(--hint-bg); color: var(--hint-text); font-size: .85rem; box-shadow: var(--shadow);
   }
-  .media-wrap { aspect-ratio: 4 / 3; background: #f0ede6; position: relative; }
-  .media { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
-  .media--photo { cursor: zoom-in; }
-  .card-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 4px; }
-  .datetime { margin: 0; font-size: 0.8rem; color: #756f68; }
-  .sender { margin: 0; font-weight: 700; }
-  .caption { margin: 6px 0 0; font-size: 0.95rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .caption.empty { color: #756f68; font-style: italic; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 22px; align-items: start; padding-inline-start: 8px; }
+  @media (min-width: 700px) { .grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } }
+  .day { grid-column: 1 / -1; display: flex; justify-content: center; margin: 6px 0 2px; }
+  .day span { padding: 5px 12px; border-radius: 8px; background: var(--pill); color: var(--muted); font-size: .85rem; box-shadow: var(--shadow); }
+  .bubble {
+    position: relative; width: min(100%, 480px); justify-self: start; padding: 4px;
+    border-radius: 0 10px 10px 10px; background: var(--bubble); box-shadow: var(--shadow);
+  }
+  @media (min-width: 700px) { .bubble { width: auto; justify-self: stretch; } }
+  [dir="rtl"] .bubble { border-radius: 10px 0 10px 10px; }
+  .bubble::before {
+    content: ""; position: absolute; top: 0; inset-inline-start: -8px; width: 8px; height: 13px;
+    background: inherit; clip-path: polygon(0 0, 100% 0, 100% 100%);
+  }
+  [dir="rtl"] .bubble::before { clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .sender { margin: 2px 6px 4px; font-size: .92rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media {
+    position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 7px;
+    overflow: hidden; background: #000; cursor: zoom-in;
+  }
+  .thumb { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: transform .25s ease; }
+  @media (hover: hover) { .media:hover .thumb { transform: scale(1.03); } }
+  .play {
+    position: absolute; top: 50%; left: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px;
+    display: grid; place-items: center; border-radius: 50%; background: rgba(11,20,26,.55); color: #fff;
+  }
+  .caption { margin: 6px 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .meta { margin: 2px 6px 2px; text-align: end; color: var(--muted); font-size: .75rem; }
+  .meta--overlay { position: absolute; bottom: 6px; inset-inline-end: 8px; margin: 0; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 
-  .lightbox {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background: rgba(20, 18, 16, 0.92);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
+  /* Full-screen viewer */
+  .viewer {
+    position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column;
+    background: #0b141a; color: #e9edef; touch-action: pan-y;
   }
-  .lightbox.is-open { display: flex; }
-  .lightbox__content { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; max-height: 100%; }
-  .lightbox__image { max-width: 100%; max-height: 75vh; object-fit: contain; border-radius: 8px; display: block; }
-  .lightbox__caption { text-align: center; color: #fff; max-width: 640px; }
-  .lightbox__datetime { margin: 0; font-size: 0.8rem; color: rgba(255, 255, 255, 0.7); }
-  .lightbox__sender { margin: 4px 0 0; font-weight: 700; }
-  .lightbox__text { margin: 6px 0 0; font-size: 0.95rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .lightbox__close, .lightbox__nav {
-    position: absolute;
-    border: none;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
-    cursor: pointer;
+  .viewer.is-open { display: flex; }
+  .viewer__bar {
+    display: flex; align-items: center; gap: 8px; min-height: 60px;
+    padding: 6px 8px; padding-top: max(6px, env(safe-area-inset-top)); background: rgba(32,44,51,.92);
   }
-  .lightbox__close { top: 16px; inset-inline-end: 16px; width: 40px; height: 40px; font-size: 1.1rem; }
-  .lightbox__nav { top: 50%; transform: translateY(-50%); width: 48px; height: 48px; font-size: 2rem; line-height: 1; }
-  .lightbox__nav--prev { inset-inline-start: 16px; }
-  .lightbox__nav--next { inset-inline-end: 16px; }
+  .viewer__who { flex: 1; min-width: 0; }
+  .viewer__sender { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .viewer__date { margin: 0; color: #8696a0; font-size: .82rem; }
+  .viewer__count { flex: none; padding: 0 8px; color: #8696a0; font-size: .9rem; }
+  .icon-btn {
+    flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: #e9edef; cursor: pointer;
+  }
+  .icon-btn:hover { background: rgba(134,150,160,.22); }
+  .viewer__stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+  .viewer__media { width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+  .viewer__nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(32,44,51,.85); width: 48px; height: 48px; }
+  .viewer__nav[hidden] { display: none; }
+  .viewer__nav--prev { inset-inline-start: 12px; }
+  .viewer__nav--next { inset-inline-end: 12px; }
+  [dir="rtl"] .viewer__nav svg { transform: scaleX(-1); }
+  @media (max-width: 699px) { .viewer__nav { width: 40px; height: 40px; background: rgba(32,44,51,.6); } .viewer__nav--prev { inset-inline-start: 6px; } .viewer__nav--next { inset-inline-end: 6px; } }
+  .viewer__caption {
+    max-height: 30svh; overflow-y: auto; margin: 0; padding: 12px 20px; padding-bottom: max(16px, env(safe-area-inset-bottom));
+    text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; background: rgba(32,44,51,.92);
+  }
+  .viewer__caption:empty { display: none; }
+  body.viewer-open { overflow: hidden; }
+  @media print {
+    header { position: static; }
+    .hint, .viewer, .play { display: none !important; }
+    body { background: #fff; }
+    .grid { grid-template-columns: repeat(2, 1fr) !important; }
+    .bubble { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; }
+  }
 </style>
 </head>
 <body>
-  <header><h1>${escapeHtml(title)}</h1></header>
-  <div class="grid">${cardsHtml}
-  </div>
-
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
-    <button type="button" class="lightbox__close" id="lightbox-close" aria-label="${escapeHtml(lightboxLabels.close)}">✕</button>
-    <button type="button" class="lightbox__nav lightbox__nav--prev" id="lightbox-prev" aria-label="${escapeHtml(lightboxLabels.previous)}">‹</button>
-    <div class="lightbox__content">
-      <img class="lightbox__image" id="lightbox-image" src="" alt="" />
-      <div class="lightbox__caption" id="lightbox-caption"></div>
+  <header>
+    <h1 dir="auto">${escapeHtml(title)}</h1>
+    <p class="subtitle">${escapeHtml(subtitle)}</p>
+  </header>
+  <main>
+    <p class="hint">${escapeHtml(labels.hint)}</p>
+    <div class="grid">${bodyHtml}
     </div>
-    <button type="button" class="lightbox__nav lightbox__nav--next" id="lightbox-next" aria-label="${escapeHtml(lightboxLabels.next)}">›</button>
+  </main>
+
+  <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-sender">
+    <div class="viewer__bar">
+      <button type="button" class="icon-btn" id="viewer-close" aria-label="${escapeHtml(labels.close)}">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <div class="viewer__who">
+        <p class="viewer__sender" id="viewer-sender" dir="auto"></p>
+        <p class="viewer__date" id="viewer-date"></p>
+      </div>
+      <span class="viewer__count" id="viewer-count" aria-live="polite"></span>
+    </div>
+    <div class="viewer__stage" id="viewer-stage">
+      <button type="button" class="icon-btn viewer__nav viewer__nav--prev" id="viewer-prev" aria-label="${escapeHtml(labels.previous)}">
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" class="icon-btn viewer__nav viewer__nav--next" id="viewer-next" aria-label="${escapeHtml(labels.next)}">
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <p class="viewer__caption" id="viewer-caption" dir="auto"></p>
   </div>
 
   <script>
-    (function () {
-      var isRtl = ${rtl ? "true" : "false"};
-      var photos = ${serializeForInlineScript(photoEntries)};
-      var lightbox = document.getElementById("lightbox");
-      var image = document.getElementById("lightbox-image");
-      var caption = document.getElementById("lightbox-caption");
-      var closeBtn = document.getElementById("lightbox-close");
-      var prevBtn = document.getElementById("lightbox-prev");
-      var nextBtn = document.getElementById("lightbox-next");
-      var currentIndex = -1;
+  (function () {
+    var isRtl = ${rtl ? "true" : "false"};
+    var items = ${serializeForInlineScript(entries)};
+    var ofLabel = ${serializeForInlineScript(labels.of)};
+    var viewer = document.getElementById("viewer");
+    var stage = document.getElementById("viewer-stage");
+    var senderEl = document.getElementById("viewer-sender");
+    var dateEl = document.getElementById("viewer-date");
+    var countEl = document.getElementById("viewer-count");
+    var captionEl = document.getElementById("viewer-caption");
+    var closeBtn = document.getElementById("viewer-close");
+    var prevBtn = document.getElementById("viewer-prev");
+    var nextBtn = document.getElementById("viewer-next");
+    var current = -1;
+    var mediaEl = null;
+    var returnFocus = null;
+    var pushedHistory = false;
 
-      function render() {
-        var item = photos[currentIndex];
-        image.src = item.src;
-        image.alt = item.alt;
-        var html = "";
-        if (item.datetime) html += '<p class="lightbox__datetime"></p>';
-        if (item.sender) html += '<p class="lightbox__sender"></p>';
-        if (item.caption) html += '<p class="lightbox__text"></p>';
-        caption.innerHTML = html;
-        var parts = caption.querySelectorAll("p");
-        var i = 0;
-        if (item.datetime) parts[i++].textContent = item.datetime;
-        if (item.sender) parts[i++].textContent = item.sender;
-        if (item.caption) parts[i++].textContent = item.caption;
-        prevBtn.style.display = currentIndex > 0 ? "" : "none";
-        nextBtn.style.display = currentIndex < photos.length - 1 ? "" : "none";
+    function render() {
+      var item = items[current];
+      if (mediaEl) { if (mediaEl.pause) mediaEl.pause(); mediaEl.remove(); }
+      if (item.type === "video") {
+        mediaEl = document.createElement("video");
+        mediaEl.controls = true;
+        mediaEl.autoplay = true;
+        mediaEl.playsInline = true;
+      } else {
+        mediaEl = document.createElement("img");
+        mediaEl.alt = item.caption || item.sender || "";
+        mediaEl.draggable = false;
       }
+      mediaEl.className = "viewer__media";
+      mediaEl.src = item.src;
+      stage.insertBefore(mediaEl, nextBtn);
+      senderEl.textContent = item.sender;
+      senderEl.style.color = item.sender ? item.color : "";
+      dateEl.textContent = item.dateTime;
+      captionEl.textContent = item.caption;
+      countEl.textContent = items.length > 1 ? (current + 1) + " " + ofLabel + " " + items.length : "";
+      prevBtn.hidden = current <= 0;
+      nextBtn.hidden = current >= items.length - 1;
+      // Warm up the neighbours so swiping feels instant.
+      [current - 1, current + 1].forEach(function (i) {
+        if (items[i] && items[i].type === "image") { var pre = new Image(); pre.src = items[i].src; }
+      });
+    }
 
-      function open(index) {
-        currentIndex = index;
-        render();
-        lightbox.classList.add("is-open");
-        document.body.style.overflow = "hidden";
-      }
+    function open(index) {
+      var wasOpen = viewer.classList.contains("is-open");
+      current = index;
+      render();
+      if (wasOpen) return;
+      returnFocus = document.activeElement;
+      viewer.classList.add("is-open");
+      document.body.classList.add("viewer-open");
+      closeBtn.focus();
+      // Let the phone's back button close the viewer instead of leaving the album.
+      try { history.pushState({ albumViewer: true }, ""); pushedHistory = true; } catch (e) { pushedHistory = false; }
+    }
 
-      function close() {
-        lightbox.classList.remove("is-open");
-        document.body.style.overflow = "";
-      }
+    function close(fromHistory) {
+      if (!viewer.classList.contains("is-open")) return;
+      if (mediaEl) { if (mediaEl.pause) mediaEl.pause(); mediaEl.remove(); mediaEl = null; }
+      viewer.classList.remove("is-open");
+      document.body.classList.remove("viewer-open");
+      if (returnFocus && returnFocus.focus) returnFocus.focus();
+      if (pushedHistory && !fromHistory) { pushedHistory = false; history.back(); }
+      pushedHistory = false;
+    }
 
-      function showPrev() {
-        if (currentIndex > 0) open(currentIndex - 1);
-      }
+    function step(delta) {
+      var target = current + delta;
+      if (target >= 0 && target < items.length) open(target);
+    }
 
-      function showNext() {
-        if (currentIndex < photos.length - 1) open(currentIndex + 1);
-      }
+    document.querySelectorAll("[data-index]").forEach(function (el) {
+      el.addEventListener("click", function () { open(Number(el.getAttribute("data-index"))); });
+    });
+    closeBtn.addEventListener("click", function () { close(false); });
+    prevBtn.addEventListener("click", function () { step(-1); });
+    nextBtn.addEventListener("click", function () { step(1); });
+    stage.addEventListener("click", function (event) { if (event.target === stage) close(false); });
+    window.addEventListener("popstate", function () { if (pushedHistory) { pushedHistory = false; close(true); } });
 
-      document.querySelectorAll("[data-photo-index]").forEach(function (el) {
-        el.addEventListener("click", function () {
-          open(Number(el.getAttribute("data-photo-index")));
+    document.addEventListener("keydown", function (event) {
+      if (!viewer.classList.contains("is-open")) return;
+      if (event.key === "Escape") close(false);
+      // "Next" sits on the left in a right-to-left album, so the arrow keys
+      // follow the screen, not a fixed "right means next".
+      if (event.key === "ArrowRight") step(isRtl ? -1 : 1);
+      if (event.key === "ArrowLeft") step(isRtl ? 1 : -1);
+      if (event.key === "Tab") {
+        var focusable = Array.prototype.filter.call(viewer.querySelectorAll("button, video"), function (el) {
+          return !el.hidden && el.offsetParent !== null;
         });
-      });
+        var first = focusable[0], last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    });
 
-      closeBtn.addEventListener("click", close);
-      lightbox.addEventListener("click", function (event) {
-        if (event.target === lightbox) close();
-      });
-      prevBtn.addEventListener("click", function (event) {
-        event.stopPropagation();
-        showPrev();
-      });
-      nextBtn.addEventListener("click", function (event) {
-        event.stopPropagation();
-        showNext();
-      });
-      document.addEventListener("keydown", function (event) {
-        if (!lightbox.classList.contains("is-open")) return;
-        if (event.key === "Escape") close();
-        // The prev/next buttons swap sides in RTL (inset-inline-start/end),
-        // so the arrow keys must follow the same physical left/right mapping.
-        if (event.key === "ArrowRight") { if (isRtl) showPrev(); else showNext(); }
-        if (event.key === "ArrowLeft") { if (isRtl) showNext(); else showPrev(); }
-      });
-    })();
+    // Swipe between items on touch screens.
+    var startX = 0, startY = 0, tracking = false;
+    stage.addEventListener("touchstart", function (event) {
+      if (event.touches.length !== 1) { tracking = false; return; }
+      tracking = true; startX = event.touches[0].clientX; startY = event.touches[0].clientY;
+    }, { passive: true });
+    stage.addEventListener("touchend", function (event) {
+      if (!tracking) return;
+      tracking = false;
+      var dx = event.changedTouches[0].clientX - startX;
+      var dy = event.changedTouches[0].clientY - startY;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      var towardsNext = isRtl ? dx > 0 : dx < 0;
+      step(towardsNext ? 1 : -1);
+    });
+  })();
   </script>
 </body>
 </html>`;
@@ -241,64 +359,55 @@ export async function exportDigitalAlbum(
     title: string;
     rtl: boolean;
     language: Language;
-    noCaptionLabel: string;
     visibleFields: VisibleFields;
-    lightboxLabels: { close: string; previous: string; next: string };
+    labels: DigitalAlbumLabels;
   }
 ): Promise<void> {
+  const { visibleFields, labels } = options;
   const zip = new JSZip();
   const mediaFolder = zip.folder("media");
   if (!mediaFolder) throw new Error("Could not create media folder in zip");
 
   const usedFilenames = new Set<string>();
-  const photoEntries: PhotoEntry[] = [];
-  const cardsHtml = albumItems
-    .map((item) => {
-      const filename = uniqueFilename(sanitizeMediaFilename(item.media.filename), usedFilenames);
-      mediaFolder.file(filename, item.media.blob);
+  const entries: ViewerEntry[] = [];
+  let bodyHtml = "";
+  let previousDate: string | null = null;
 
-      let photoIndex: number | null = null;
-      if (item.media.type === "image") {
-        const dateTime = [
-          options.visibleFields.date ? item.dateRaw : "",
-          options.visibleFields.time ? item.timeRaw : "",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        photoIndex = photoEntries.length;
-        photoEntries.push({
-          src: `media/${encodeURIComponent(filename)}`,
-          alt: item.caption || filename,
-          datetime: dateTime,
-          sender: options.visibleFields.sender ? item.sender || "" : "",
-          caption: options.visibleFields.caption ? item.caption : "",
-        });
-      }
+  albumItems.forEach((item, index) => {
+    const filename = uniqueFilename(sanitizeMediaFilename(item.media.filename), usedFilenames);
+    mediaFolder.file(filename, item.media.blob);
 
-      return renderCard(item, filename, options.noCaptionLabel, options.visibleFields, photoIndex);
-    })
-    .join("");
+    const text = itemText(item, visibleFields);
+    const entry: ViewerEntry = {
+      type: item.media.type === "video" ? "video" : "image",
+      src: `media/${encodeURIComponent(filename)}`,
+      sender: text.sender,
+      color: senderColor(item.sender),
+      dateTime: text.dateTime,
+      caption: text.caption,
+    };
+    entries.push(entry);
 
-  const html = buildHtmlDocument(
-    options.title,
-    options.rtl,
-    options.language,
-    cardsHtml,
-    photoEntries,
-    options.lightboxLabels
-  );
+    // One date separator per day, like a chat; the bubbles then carry the time.
+    if (visibleFields.date && item.dateRaw && item.dateRaw !== previousDate) {
+      bodyHtml += `\n      <div class="day"><span>${escapeHtml(item.dateRaw)}</span></div>`;
+    }
+    previousDate = item.dateRaw || previousDate;
+    const cardEntry = { ...entry, dateTime: visibleFields.time ? item.timeRaw : "" };
+    bodyHtml += renderCard(cardEntry, index, labels);
+  });
+
+  const html = buildHtmlDocument({
+    title: options.title,
+    rtl: options.rtl,
+    language: options.language,
+    subtitle: `${albumItems.length} ${labels.photoCount}`,
+    bodyHtml,
+    entries,
+    labels,
+  });
   zip.file("index.html", html);
 
   const blob = await zip.generateAsync({ type: "blob" });
-  const url = URL.createObjectURL(blob);
-  try {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${sanitizeDownloadFilename(options.title)}.zip`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  downloadBlob(blob, `${sanitizeDownloadFilename(options.title)}.zip`);
 }
