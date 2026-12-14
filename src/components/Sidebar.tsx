@@ -3,7 +3,7 @@ import type { Language, VisibleFields } from "../types";
 import { t } from "../lib/i18n";
 import { senderColor, senderInitial } from "../lib/senderColor";
 import { ExportActions } from "./ExportActions";
-import { IconCheck, IconClose, IconPlus, IconRestore } from "./Icons";
+import { IconCheck, IconClose, IconImage, IconRestore, IconUpload } from "./Icons";
 
 type SidebarProps = {
   language: Language;
@@ -21,6 +21,7 @@ type SidebarProps = {
   orderChanged: boolean;
   onResetOrder: () => void;
   onNewImport: () => void;
+  onAddMedia: () => void;
   exporting: boolean;
   exportError: string | null;
   onExportDigitalAlbum: () => void;
@@ -162,8 +163,12 @@ export function Sidebar(props: SidebarProps) {
               <IconRestore />
               {t(language, "resetOrder")}
             </button>
+            <button type="button" className="button button--secondary" onClick={props.onAddMedia}>
+              <IconImage />
+              {t(language, "addMediaLong")}
+            </button>
             <button type="button" className="button button--ghost" onClick={props.onNewImport}>
-              <IconPlus />
+              <IconUpload />
               {t(language, "newImport")}
             </button>
           </div>

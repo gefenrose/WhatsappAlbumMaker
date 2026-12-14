@@ -185,6 +185,44 @@ textarea {
   text-overflow: ellipsis;
 }
 
+.appbar__add {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  min-width: 42px;
+  justify-content: center;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--wa-bar-text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.appbar__add:hover {
+  background: color-mix(in srgb, var(--wa-bar-text) 12%, transparent);
+}
+
+.appbar__add-label {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .appbar__add {
+    padding: 0 14px 0 12px;
+    border: 1px solid color-mix(in srgb, var(--wa-bar-text) 45%, transparent);
+    height: 36px;
+  }
+
+  .appbar__add-label {
+    display: inline;
+  }
+}
+
 .appbar__lang {
   flex: none;
   border: 1px solid color-mix(in srgb, var(--wa-bar-text) 45%, transparent);
@@ -503,9 +541,24 @@ textarea {
   font-size: 0.9rem;
 }
 
-/* Dragging a file only makes sense with a mouse. */
+.link-button {
+  border: none;
+  background: none;
+  padding: 4px 6px;
+  color: var(--wa-accent-strong);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+/* Dragging files and picking folders only make sense on a computer. */
 @media (hover: none) {
-  .drop-zone__hint {
+  .drop-zone__hint,
+  .drop-zone__folder {
     display: none;
   }
 }
@@ -770,6 +823,30 @@ textarea {
   background-color: var(--wa-chat);
   background-image: radial-gradient(var(--wa-chat-dots) 1.2px, transparent 1.2px);
   background-size: 22px 22px;
+}
+
+.chat {
+  position: relative;
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--wa-accent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--wa-chat) 80%, transparent);
+  pointer-events: none;
+}
+
+.drop-overlay span {
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--wa-accent-strong);
+  color: #fff;
+  font-weight: 600;
 }
 
 .chip-bar {

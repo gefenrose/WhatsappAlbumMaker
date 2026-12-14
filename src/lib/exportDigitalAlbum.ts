@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import appIcon from "../../public/favicon.svg?raw";
-import type { AlbumItem, Language, VisibleFields } from "../types";
+import type { AlbumItem, AlbumManifest, Language, VisibleFields } from "../types";
 import { sanitizeDownloadFilename, sanitizeMediaFilename, uniqueFilename } from "./filenames";
 import { senderColor } from "./senderColor";
 import { downloadBlob, itemText } from "./exportShared";
@@ -15,6 +15,13 @@ export type DigitalAlbumLabels = {
   next: string;
   of: string;
   hint: string;
+  editAlbum: string;
+  editTitle: string;
+  editStep1: string;
+  editStep2: string;
+  editStep3: string;
+  editNote: string;
+  openEditor: string;
 };
 
 type ViewerEntry = {
@@ -79,8 +86,9 @@ function buildHtmlDocument(options: {
   bodyHtml: string;
   entries: ViewerEntry[];
   labels: DigitalAlbumLabels;
+  editorUrl: string;
 }): string {
-  const { title, rtl, language, subtitle, bodyHtml, entries, labels } = options;
+  const { title, rtl, language, subtitle, bodyHtml, entries, labels, editorUrl } = options;
   return `<!doctype html>
 <html lang="${language}" dir="${rtl ? "rtl" : "ltr"}">
 <head>
@@ -116,10 +124,33 @@ function buildHtmlDocument(options: {
   button { font: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   header {
-    position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; justify-content: center;
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px;
     min-height: 60px; padding: 8px 20px; padding-top: max(8px, env(safe-area-inset-top));
     background: var(--bar); color: var(--bar-text);
   }
+  .header__titles { flex: 1; min-width: 0; }
+  .edit-btn {
+    flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px;
+    border: 1px solid rgba(255,255,255,.45); border-radius: 999px; background: transparent; color: var(--bar-text);
+    font-size: .9rem; font-weight: 600; cursor: pointer;
+  }
+  .edit-btn:hover { background: rgba(255,255,255,.12); }
+  .edit-dialog {
+    width: min(440px, calc(100vw - 32px)); padding: 22px; border: 0; border-radius: 16px;
+    background: var(--bubble); color: var(--text); box-shadow: 0 10px 40px rgba(11,20,26,.35);
+  }
+  .edit-dialog::backdrop { background: rgba(11,20,26,.5); }
+  .edit-dialog h2 { margin: 0 0 12px; font-size: 1.15rem; }
+  .edit-dialog ol { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 8px; line-height: 1.5; }
+  .edit-dialog__note { margin: 14px 0 0; color: var(--muted); font-size: .9rem; }
+  .edit-dialog__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 9px 20px;
+    border: 1px solid rgba(134,150,160,.4); border-radius: 999px; background: transparent; color: inherit;
+    font-size: .95rem; font-weight: 600; text-decoration: none; cursor: pointer;
+  }
+  .btn--primary { border-color: transparent; background: #008069; color: #fff; }
+  .btn--primary:hover { background: #017561; }
   h1 { margin: 0; text-align: start; font-size: 1.2rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .subtitle { margin: 0; font-size: .85rem; opacity: .85; }
   main { max-width: 1400px; margin: 0 auto; padding: 14px 14px 48px; }
@@ -192,7 +223,7 @@ function buildHtmlDocument(options: {
   body.viewer-open { overflow: hidden; }
   @media print {
     header { position: static; }
-    .hint, .viewer, .play { display: none !important; }
+    .hint, .viewer, .play, .edit-btn, .edit-dialog { display: none !important; }
     body { background: #fff; }
     .grid { grid-template-columns: repeat(2, 1fr) !important; }
     .bubble { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; }
@@ -201,14 +232,34 @@ function buildHtmlDocument(options: {
 </head>
 <body>
   <header>
-    <h1 dir="auto">${escapeHtml(title)}</h1>
-    <p class="subtitle">${escapeHtml(subtitle)}</p>
+    <div class="header__titles">
+      <h1 dir="auto">${escapeHtml(title)}</h1>
+      <p class="subtitle">${escapeHtml(subtitle)}</p>
+    </div>
+    <button type="button" class="edit-btn" id="edit-open" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      ${escapeHtml(labels.editAlbum)}
+    </button>
   </header>
   <main>
     <p class="hint">${escapeHtml(labels.hint)}</p>
     <div class="grid">${bodyHtml}
     </div>
   </main>
+
+  <dialog class="edit-dialog" id="edit-dialog" aria-labelledby="edit-title">
+    <h2 id="edit-title">${escapeHtml(labels.editTitle)}</h2>
+    <ol>
+      <li>${escapeHtml(labels.editStep1)}</li>
+      <li>${escapeHtml(labels.editStep2)}</li>
+      <li>${escapeHtml(labels.editStep3)}</li>
+    </ol>
+    <p class="edit-dialog__note">${escapeHtml(labels.editNote)}</p>
+    <div class="edit-dialog__actions">
+      <a class="btn btn--primary" href="${escapeHtml(editorUrl)}" target="_blank" rel="noopener">${escapeHtml(labels.openEditor)}</a>
+      <button type="button" class="btn" id="edit-close">${escapeHtml(labels.close)}</button>
+    </div>
+  </dialog>
 
   <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-sender">
     <div class="viewer__bar">
@@ -308,6 +359,13 @@ function buildHtmlDocument(options: {
       if (target >= 0 && target < items.length) open(target);
     }
 
+    var editDialog = document.getElementById("edit-dialog");
+    document.getElementById("edit-open").addEventListener("click", function () {
+      if (editDialog.showModal) editDialog.showModal(); else editDialog.setAttribute("open", "");
+    });
+    document.getElementById("edit-close").addEventListener("click", function () { editDialog.close(); });
+    editDialog.addEventListener("click", function (event) { if (event.target === editDialog) editDialog.close(); });
+
     document.querySelectorAll("[data-index]").forEach(function (el) {
       el.addEventListener("click", function () { open(Number(el.getAttribute("data-index"))); });
     });
@@ -363,9 +421,19 @@ export async function exportDigitalAlbum(
     language: Language;
     visibleFields: VisibleFields;
     labels: DigitalAlbumLabels;
+    /** Address of this editor, linked from the album's "Edit" button. */
+    editorUrl: string;
   }
 ): Promise<void> {
   const { visibleFields, labels } = options;
+  const manifest: AlbumManifest = {
+    format: "chat-album",
+    version: 1,
+    title: options.title,
+    language: options.language,
+    visibleFields,
+    items: [],
+  };
   const zip = new JSZip();
   const mediaFolder = zip.folder("media");
   if (!mediaFolder) throw new Error("Could not create media folder in zip");
@@ -389,6 +457,16 @@ export async function exportDigitalAlbum(
       caption: text.caption,
     };
     entries.push(entry);
+    // The full record, whatever is shown, so the editor can reopen the album as it was.
+    manifest.items.push({
+      file: `media/${filename}`,
+      type: entry.type,
+      sender: item.sender,
+      date: item.dateRaw,
+      time: item.timeRaw,
+      caption: item.caption,
+      confidence: item.confidence,
+    });
 
     // One date separator per day, like a chat; the bubbles then carry the time.
     if (visibleFields.date && item.dateRaw && item.dateRaw !== previousDate) {
@@ -407,8 +485,10 @@ export async function exportDigitalAlbum(
     bodyHtml,
     entries,
     labels,
+    editorUrl: options.editorUrl,
   });
   zip.file("index.html", html);
+  zip.file("album.json", JSON.stringify(manifest, null, 2));
 
   const blob = await zip.generateAsync({ type: "blob" });
   downloadBlob(blob, `${sanitizeDownloadFilename(options.title)}.zip`);

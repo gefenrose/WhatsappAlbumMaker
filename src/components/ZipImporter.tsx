@@ -1,25 +1,32 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import type { Language } from "../types";
 import { t } from "../lib/i18n";
+import { inputFromDataTransfer, inputFromFolderPicker, type ImportInput } from "../lib/importFiles";
 import { IconUpload } from "./Icons";
 
 type ZipImporterProps = {
   language: Language;
-  onFileSelected: (file: File) => void;
+  onImport: (input: ImportInput) => void;
   disabled?: boolean;
 };
 
-export function ZipImporter({ language, onFileSelected, disabled }: ZipImporterProps) {
+export function ZipImporter({ language, onImport, disabled }: ZipImporterProps) {
   const [isDragActive, setIsDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
 
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
+  // React has no typed prop for folder pickers.
+  useEffect(() => {
+    folderRef.current?.setAttribute("webkitdirectory", "");
+  }, []);
+
+  async function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setIsDragActive(false);
     if (disabled) return;
-    const file = event.dataTransfer.files?.[0];
-    if (file) onFileSelected(file);
+    const input = await inputFromDataTransfer(event.dataTransfer);
+    if (input) onImport(input);
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -27,11 +34,17 @@ export function ZipImporter({ language, onFileSelected, disabled }: ZipImporterP
     if (!disabled) setIsDragActive(true);
   }
 
-  function handleInputChange() {
+  function handleZipChange() {
     const file = inputRef.current?.files?.[0];
-    if (file) onFileSelected(file);
+    if (file) onImport({ kind: "zip", file });
     // Allow choosing the same file again after an error.
     if (inputRef.current) inputRef.current.value = "";
+  }
+
+  function handleFolderChange() {
+    const input = folderRef.current?.files ? inputFromFolderPicker(folderRef.current.files) : null;
+    if (input) onImport(input);
+    if (folderRef.current) folderRef.current.value = "";
   }
 
   return (
@@ -57,12 +70,33 @@ export function ZipImporter({ language, onFileSelected, disabled }: ZipImporterP
         {t(language, "chooseFile")}
       </button>
       <p className="drop-zone__hint">{t(language, "dragHint")}</p>
+      <button
+        type="button"
+        className="link-button drop-zone__folder"
+        disabled={disabled}
+        onClick={(event) => {
+          event.stopPropagation();
+          folderRef.current?.click();
+        }}
+      >
+        {t(language, "chooseFolder")}
+      </button>
       <input
         ref={inputRef}
         type="file"
         accept=".zip,application/zip,application/x-zip-compressed"
         className="visually-hidden"
-        onChange={handleInputChange}
+        onChange={handleZipChange}
+        disabled={disabled}
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+      <input
+        ref={folderRef}
+        type="file"
+        multiple
+        className="visually-hidden"
+        onChange={handleFolderChange}
         disabled={disabled}
         tabIndex={-1}
         aria-hidden="true"

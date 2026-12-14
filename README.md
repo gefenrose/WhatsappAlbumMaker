@@ -26,6 +26,13 @@ runs entirely in your browser. Nothing is uploaded anywhere.
 - Automatic matching of photos to captions, using the message's own text first
   and falling back to nearby messages from the same sender.
 - Editable album preview — click any caption to correct it.
+- Add more photos and videos after importing: the "+" button in the top bar
+  or drag files onto the album. They join the end of the album with their
+  file's date, ready to caption and reorder.
+- Re-open an exported digital album for editing: every export includes an
+  `album.json`, so choosing the album's ZIP (or dragging its unzipped folder)
+  brings back its photos, captions, order and display settings. The exported
+  album has an "Edit" button that explains this and links back to the editor.
 - Reorder the album: drag a photo by its handle (mouse or touch, with
   auto-scroll near the screen edges) or use the arrow buttons on each card.
   The export follows the new order, and "Restore chat order" brings back the

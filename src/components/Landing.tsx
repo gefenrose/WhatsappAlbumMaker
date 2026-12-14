@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Language } from "../types";
 import { t, type TranslationKey } from "../lib/i18n";
 import { ZipImporter } from "./ZipImporter";
+import type { ImportInput } from "../lib/importFiles";
 import {
   IconChat,
   IconDocument,
@@ -21,7 +22,7 @@ type LandingProps = {
   loading: boolean;
   progress: number;
   errorMessage: string | null;
-  onFileSelected: (file: File) => void;
+  onImport: (input: ImportInput) => void;
 };
 
 const STEPS: Record<Platform, TranslationKey[]> = {
@@ -51,7 +52,7 @@ function detectPlatform(): Platform {
   return "web";
 }
 
-export function Landing({ language, loading, progress, errorMessage, onFileSelected }: LandingProps) {
+export function Landing({ language, loading, progress, errorMessage, onImport }: LandingProps) {
   const [platform, setPlatform] = useState<Platform>(detectPlatform);
 
   return (
@@ -78,7 +79,7 @@ export function Landing({ language, loading, progress, errorMessage, onFileSelec
             {t(language, "uploadTitle")}
           </h3>
           <p className="card-subtitle">{t(language, "uploadSubtitle")}</p>
-          <ZipImporter language={language} onFileSelected={onFileSelected} disabled={loading} />
+          <ZipImporter language={language} onImport={onImport} disabled={loading} />
 
           {loading && (
             <div className="progress" role="status">

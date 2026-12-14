@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DragEvent as ChatDragEvent } from "react";
 import type { AlbumFilter, AlbumItem, Language, MediaFile, VisibleFields } from "./types";
-import { deriveAlbumNameFromZipFilename, extractWhatsAppZip, revokeMediaUrls, ZipImportError } from "./lib/zipUtils";
+import { deriveAlbumNameFromZipFilename, getExtension, revokeMediaUrls, ZipImportError } from "./lib/zipUtils";
+import { readImport, type ImportInput } from "./lib/importFiles";
 import { extractGroupName, parseWhatsAppChat } from "./lib/parseWhatsAppChat";
 import { buildAlbumItems } from "./lib/buildAlbumItems";
 import { t, isRtl, type TranslationKey } from "./lib/i18n";
@@ -8,7 +10,7 @@ import { Landing } from "./components/Landing";
 import { AlbumPreview } from "./components/AlbumPreview";
 import { Sidebar } from "./components/Sidebar";
 import { ExportActions } from "./components/ExportActions";
-import { IconClose, IconDownload, IconTrash, IconTune } from "./components/Icons";
+import { IconClose, IconDownload, IconPlus, IconTrash, IconTune } from "./components/Icons";
 import {
   filterAlbumItems,
   isOriginalOrder,
@@ -27,6 +29,31 @@ type UndoState = {
 };
 
 const UNDO_TIMEOUT_MS = 8000;
+const NOTICE_TIMEOUT_MS = 5000;
+
+// Formats browsers can show and that can go into the exports. HEIC/HEIF
+// only displays in Safari, so it is left out.
+const ADDABLE_IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"];
+const ADDABLE_VIDEO_EXTENSIONS = ["mp4", "mov", "webm", "m4v"];
+
+function mediaTypeForUpload(file: File): "image" | "video" | null {
+  const ext = getExtension(file.name);
+  if (ADDABLE_IMAGE_EXTENSIONS.includes(ext) || (file.type.startsWith("image/") && !/hei[cf]/i.test(file.type))) {
+    return ext === "heic" || ext === "heif" ? null : "image";
+  }
+  if (ADDABLE_VIDEO_EXTENSIONS.includes(ext) || file.type.startsWith("video/")) return "video";
+  return null;
+}
+
+/** The file's own date, in the same DD/MM/YYYY and HH:MM shape as the chat. */
+function formatFileDate(timestamp: number): { date: string; time: string } {
+  const d = new Date(timestamp || Date.now());
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    date: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+  };
+}
 const DEFAULT_VISIBLE_FIELDS: VisibleFields = { date: true, time: true, sender: true, caption: true };
 
 const FILTERS: { value: AlbumFilter; labelKey: TranslationKey }[] = [
@@ -55,7 +82,13 @@ function App() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
+  const [notice, setNotice] = useState<string | null>(null);
+  const [scrollToId, setScrollToId] = useState<string | null>(null);
+  const [dropActive, setDropActive] = useState(false);
+
   const mediaFilesRef = useRef<MediaFile[]>([]);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const addInputRef = useRef<HTMLInputElement>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -95,14 +128,49 @@ function App() {
 
   const hasVideos = useMemo(() => albumItems.some((item) => item.media.type === "video"), [albumItems]);
 
-  async function handleFileSelected(file: File) {
+  function startAlbum(
+    items: AlbumItem[],
+    mediaFiles: MediaFile[],
+    name: string,
+    fields: VisibleFields,
+    showVideos: boolean
+  ) {
+    revokeMediaUrls(mediaFilesRef.current);
+    mediaFilesRef.current = mediaFiles;
+    setAlbumItems(items);
+    setOriginalOrder(items.map((item) => item.id));
+    setAlbumName(name);
+    setFilter("all");
+    setSenderFilter([]);
+    setSelectedIds(new Set());
+    setIncludeVideos(showVideos);
+    setVisibleFields(fields);
+    clearUndo();
+    setStatus("ready");
+  }
+
+  async function handleImport(input: ImportInput) {
     setStatus("loading");
     setErrorMessage(null);
     setProgress(0);
 
     try {
-      const { chatText, mediaFiles } = await extractWhatsAppZip(file, setProgress);
+      const result = await readImport(input, setProgress);
 
+      // A digital album exported earlier: reopen it exactly as it was saved.
+      if (result.kind === "album") {
+        startAlbum(
+          result.items,
+          result.mediaFiles,
+          result.manifest.title || deriveAlbumNameFromZipFilename(result.name) || t(language, "appTitle"),
+          { ...DEFAULT_VISIBLE_FIELDS, ...result.manifest.visibleFields },
+          // Videos in a saved album were put there on purpose.
+          result.items.some((item) => item.media.type === "video")
+        );
+        return;
+      }
+
+      const { chatText, mediaFiles } = result;
       const imageCount = mediaFiles.filter((media) => media.type === "image").length;
       if (imageCount === 0) {
         revokeMediaUrls(mediaFiles);
@@ -119,30 +187,99 @@ function App() {
         return;
       }
 
-      const items = buildAlbumItems(messages, mediaFiles);
-
-      revokeMediaUrls(mediaFilesRef.current);
-      mediaFilesRef.current = mediaFiles;
-
-      setAlbumItems(items);
-      setOriginalOrder(items.map((item) => item.id));
-      setAlbumName(extractGroupName(messages) ?? deriveAlbumNameFromZipFilename(file.name) ?? t(language, "appTitle"));
-      setFilter("all");
-      setSenderFilter([]);
-      setSelectedIds(new Set());
-      setIncludeVideos(false);
-      setVisibleFields(DEFAULT_VISIBLE_FIELDS);
-      clearUndo();
-      setStatus("ready");
+      startAlbum(
+        buildAlbumItems(messages, mediaFiles),
+        mediaFiles,
+        extractGroupName(messages) ?? deriveAlbumNameFromZipFilename(result.name) ?? t(language, "appTitle"),
+        DEFAULT_VISIBLE_FIELDS,
+        false
+      );
     } catch (error) {
-      if (error instanceof ZipImportError) {
-        const key = error.code === "no-chat" ? "errorNoChat" : "errorInvalidZip";
-        setErrorMessage(t(language, key));
-      } else {
-        setErrorMessage(t(language, "errorParseFailed"));
-      }
+      const keyByCode: Record<string, TranslationKey> = {
+        "no-chat": "errorNoChat",
+        "album-empty": "errorAlbumEmpty",
+      };
+      setErrorMessage(
+        t(language, error instanceof ZipImportError ? keyByCode[error.code] ?? "errorInvalidZip" : "errorParseFailed")
+      );
       setStatus("error");
     }
+  }
+
+  // ----- Adding photos and videos to an album that is already open -----
+
+  function showNotice(message: string) {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    setNotice(message);
+    noticeTimerRef.current = setTimeout(() => setNotice(null), NOTICE_TIMEOUT_MS);
+  }
+
+  function handleAddMedia(files: File[]) {
+    const added: AlbumItem[] = [];
+    const newMedia: MediaFile[] = [];
+    let skipped = 0;
+    for (const file of files) {
+      const type = mediaTypeForUpload(file);
+      if (!type) {
+        skipped += 1;
+        continue;
+      }
+      const media: MediaFile = { filename: file.name, blob: file, url: URL.createObjectURL(file), type };
+      newMedia.push(media);
+      const { date, time } = formatFileDate(file.lastModified);
+      added.push({
+        id: `added-${Date.now().toString(36)}-${added.length}-${Math.random().toString(36).slice(2, 7)}`,
+        media,
+        dateRaw: date,
+        timeRaw: time,
+        caption: "",
+        confidence: "high",
+      });
+    }
+
+    if (added.length > 0) {
+      mediaFilesRef.current = [...mediaFilesRef.current, ...newMedia];
+      setAlbumItems((prev) => [...prev, ...added]);
+      setOriginalOrder((prev) => [...prev, ...added.map((item) => item.id)]);
+      // Make sure the new items are actually visible.
+      setFilter("all");
+      setSenderFilter([]);
+      if (added.some((item) => item.media.type === "video")) setIncludeVideos(true);
+      setScrollToId(added[0].id);
+    }
+
+    const parts: string[] = [];
+    if (added.length > 0) parts.push(`${t(language, "addedPrefix")} ${added.length} ${t(language, "addedSuffix")}`);
+    if (skipped > 0) parts.push(t(language, "skippedUnsupported"));
+    if (parts.length > 0) showNotice(parts.join(" "));
+  }
+
+  useEffect(() => {
+    if (!scrollToId) return;
+    const frame = requestAnimationFrame(() => {
+      document.querySelector(`[data-item-id="${scrollToId}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setScrollToId(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scrollToId, albumItems]);
+
+  function handleAddInputChange() {
+    const files = addInputRef.current?.files ? Array.from(addInputRef.current.files) : [];
+    if (files.length > 0) handleAddMedia(files);
+    if (addInputRef.current) addInputRef.current.value = "";
+  }
+
+  function handleChatDragOver(event: ChatDragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    setDropActive(true);
+  }
+
+  function handleChatDrop(event: ChatDragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    setDropActive(false);
+    handleAddMedia(Array.from(event.dataTransfer.files));
   }
 
   function handleNewImport() {
@@ -269,7 +406,15 @@ function App() {
           next: t(language, "nextPhoto"),
           of: t(language, "of"),
           hint: t(language, "albumHint"),
+          editAlbum: t(language, "editAlbum"),
+          editTitle: t(language, "editTitle"),
+          editStep1: t(language, "editStep1"),
+          editStep2: t(language, "editStep2"),
+          editStep3: t(language, "editStep3"),
+          editNote: t(language, "editNote"),
+          openEditor: t(language, "openEditor"),
         },
+        editorUrl: new URL(import.meta.env.BASE_URL, window.location.origin).href,
       });
     });
   }
@@ -329,6 +474,18 @@ function App() {
                   : t(language, "tagline")}
               </p>
             </div>
+            {ready && (
+              <button
+                type="button"
+                className="appbar__add"
+                onClick={() => addInputRef.current?.click()}
+                aria-label={t(language, "addMediaLong")}
+                title={t(language, "addMediaLong")}
+              >
+                <IconPlus />
+                <span className="appbar__add-label">{t(language, "addMedia")}</span>
+              </button>
+            )}
             <button
               type="button"
               className="appbar__lang"
@@ -359,7 +516,7 @@ function App() {
           loading={status === "loading"}
           progress={progress}
           errorMessage={status === "error" ? errorMessage : null}
-          onFileSelected={handleFileSelected}
+          onImport={handleImport}
         />
       )}
 
@@ -381,6 +538,7 @@ function App() {
             orderChanged={orderChanged}
             onResetOrder={handleResetOrder}
             onNewImport={handleNewImport}
+            onAddMedia={() => addInputRef.current?.click()}
             exporting={exporting}
             exportError={exportError}
             onExportDigitalAlbum={handleExportDigitalAlbum}
@@ -388,7 +546,29 @@ function App() {
             onExportPowerPoint={handleExportPowerPoint}
           />
 
-          <main className="chat">
+          <main
+            className={`chat${dropActive ? " chat--drop" : ""}`}
+            onDragOver={handleChatDragOver}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropActive(false);
+            }}
+            onDrop={handleChatDrop}
+          >
+            {dropActive && (
+              <div className="drop-overlay no-print" aria-hidden="true">
+                <span>{t(language, "dropToAdd")}</span>
+              </div>
+            )}
+            <input
+              ref={addInputRef}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              className="visually-hidden"
+              onChange={handleAddInputChange}
+              tabIndex={-1}
+              aria-hidden="true"
+            />
             <div className="chip-bar no-print" role="group">
               {FILTERS.map((option) => (
                 <button
@@ -446,6 +626,20 @@ function App() {
               {exportMenuOpen ? <IconClose /> : <IconDownload />}
             </button>
           </div>
+        </div>
+      )}
+
+      {notice && !undoState && (
+        <div className="snackbar no-print" role="status">
+          <span>{notice}</span>
+          <button
+            type="button"
+            className="snackbar__action"
+            onClick={() => setNotice(null)}
+            aria-label={t(language, "closeLightbox")}
+          >
+            <IconClose width={18} height={18} />
+          </button>
         </div>
       )}
 

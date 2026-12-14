@@ -37,3 +37,23 @@ export type VisibleFields = {
   sender: boolean;
   caption: boolean;
 };
+
+/** album.json, saved inside every exported digital album so the editor can
+ * open it again with its captions, order and settings. */
+export type AlbumManifest = {
+  format: "chat-album";
+  version: 1;
+  title: string;
+  language: Language;
+  visibleFields: VisibleFields;
+  items: {
+    /** Path relative to album.json, e.g. "media/IMG-20240512-WA0001.jpg". */
+    file: string;
+    type: "image" | "video";
+    sender?: string;
+    date: string;
+    time: string;
+    caption: string;
+    confidence?: AlbumItem["confidence"];
+  }[];
+};
