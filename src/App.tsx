@@ -320,6 +320,7 @@ function App() {
           </>
         ) : (
           <>
+            <img className="appbar__icon" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={36} height={36} />
             <div className="appbar__titles">
               <h1 className="appbar__title">{ready ? albumName : t(language, "appTitle")}</h1>
               <p className="appbar__subtitle">

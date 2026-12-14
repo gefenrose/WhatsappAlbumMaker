@@ -143,13 +143,22 @@ textarea {
   align-items: center;
   gap: 8px;
   padding-block: 0;
-  padding-inline: 20px 10px;
+  padding-inline: 14px 10px;
+  gap: 12px;
   background: var(--wa-bar);
   color: var(--wa-bar-text);
 }
 
 .appbar--selecting {
   padding-inline-start: 8px;
+}
+
+.appbar__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--wa-bar-text) 35%, transparent);
 }
 
 .appbar__titles {

@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import appIcon from "../../public/favicon.svg?raw";
 import type { AlbumItem, Language, VisibleFields } from "../types";
 import { sanitizeDownloadFilename, sanitizeMediaFilename, uniqueFilename } from "./filenames";
 import { senderColor } from "./senderColor";
@@ -88,6 +89,7 @@ function buildHtmlDocument(options: {
 <meta name="theme-color" content="#008069" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#202c33" media="(prefers-color-scheme: dark)" />
 <title>${escapeHtml(title)}</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(appIcon.trim())}" />
 <style>
   :root {
     color-scheme: light dark;
