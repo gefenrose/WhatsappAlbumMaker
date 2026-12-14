@@ -249,7 +249,8 @@ function App() {
     }
 
     const parts: string[] = [];
-    if (added.length > 0) parts.push(`${t(language, "addedPrefix")} ${added.length} ${t(language, "addedSuffix")}`);
+    if (added.length === 1) parts.push(t(language, "addedOne"));
+    else if (added.length > 1) parts.push(`${t(language, "addedPrefix")} ${added.length} ${t(language, "addedSuffix")}`);
     if (skipped > 0) parts.push(t(language, "skippedUnsupported"));
     if (parts.length > 0) showNotice(parts.join(" "));
   }
@@ -474,18 +475,6 @@ function App() {
                   : t(language, "tagline")}
               </p>
             </div>
-            {ready && (
-              <button
-                type="button"
-                className="appbar__add"
-                onClick={() => addInputRef.current?.click()}
-                aria-label={t(language, "addMediaLong")}
-                title={t(language, "addMediaLong")}
-              >
-                <IconPlus />
-                <span className="appbar__add-label">{t(language, "addMedia")}</span>
-              </button>
-            )}
             <button
               type="button"
               className="appbar__lang"
@@ -538,7 +527,10 @@ function App() {
             orderChanged={orderChanged}
             onResetOrder={handleResetOrder}
             onNewImport={handleNewImport}
-            onAddMedia={() => addInputRef.current?.click()}
+            onAddMedia={() => {
+              setOptionsOpen(false);
+              addInputRef.current?.click();
+            }}
             exporting={exporting}
             exportError={exportError}
             onExportDigitalAlbum={handleExportDigitalAlbum}
@@ -602,6 +594,17 @@ function App() {
               <>
                 <div className="fab-menu__backdrop" onClick={() => setExportMenuOpen(false)} aria-hidden="true" />
                 <div className="fab-menu" id="export-menu">
+                  <button
+                    type="button"
+                    className="button button--secondary fab-menu__add"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      addInputRef.current?.click();
+                    }}
+                  >
+                    <IconPlus />
+                    {t(language, "addMediaLong")}
+                  </button>
                   <p className="fab-menu__title">{t(language, "exportMenu")}</p>
                   <ExportActions
                     language={language}
