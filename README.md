@@ -1,5 +1,7 @@
 # WhatsApp Album Maker
 
+**Live:** [chat-album.vercel.app](https://chat-album.vercel.app) (also on [GitHub Pages](https://gefenrose.github.io/WhatsappAlbumMaker/))
+
 A local-first web app that turns a WhatsApp group chat export into a digital
 keepsake photo (and video) album you can export and share as a self-contained
 `.zip`. Everything — unzipping, parsing, matching captions, and exporting —
@@ -85,6 +87,10 @@ npm run build
 
 The build output is written to `dist/` and can be hosted as static files (or
 opened locally) — no server-side code is required.
+
+Deployment: every push to `main` deploys to Vercel (project `chat-album`) and
+to GitHub Pages. The Vite base path switches automatically — `/` on Vercel,
+`/WhatsappAlbumMaker/` on GitHub Pages.
 
 ## How to export your WhatsApp chat
 
